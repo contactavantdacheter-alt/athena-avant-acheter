@@ -61,12 +61,12 @@ Le fichier `index.js` a été remplacé par une version qui :
 - exige `ctx.access` et compare l'adresse authentifiée à `ACCESS_ALLOWED_EMAIL` ;
 - n'accepte plus de jeton Bearer statique ;
 - exige le binding D1 `DB` et une configuration tarifaire explicite avant tout appel ;
-- réserve atomiquement le coût maximal estimé dans le budget mensuel avant d'appeler Mistral ;
+- réserve atomiquement le coût maximal estimé dans le budget mensuel avant d'appeler Mistral, grâce à des déclencheurs SQL qui mettent à jour le compteur dans la même transaction ;
 - conserve la réservation si le résultat de facturation est incertain, si le fournisseur échoue ou si D1 ne peut pas régulariser ;
 - refuse les appels si les tarifs ou la conversion USD/EUR sont absents ;
 - limite le modèle à `mistral-small-latest`, la sortie à 2 500 tokens et le corps à 100 Ko.
 
-Le schéma D1 est dans `worker/migrations/0001_ai_budget.sql`. Il crée un plafond de 500 centimes d'euro par mois civil. Les réservations sont comptabilisées avant l'appel ; elles ne sont libérées qu'après réception d'un usage valide et régularisation confirmée.
+Le schéma D1 est dans `worker/migrations/0001_ai_budget.sql`. Il crée un plafond de 500 centimes d'euro par mois civil en heure de Paris. Des déclencheurs SQL rendent atomiques la réservation et la régularisation : si le plafond serait dépassé, l'insertion est annulée ; après une réponse valide, la réservation passe en dépense réelle dans la même transaction. Une réservation incertaine reste bloquée.
 
 ### Configuration à faire ultérieurement, après validation
 1. Créer une base D1 gratuite et appliquer la migration SQL.
