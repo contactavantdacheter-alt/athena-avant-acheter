@@ -1,6 +1,6 @@
 # Passerelle IA sécurisée ATHENA (préparation uniquement)
 
-Cette passerelle est prévue pour un déploiement Cloudflare Workers. Elle n'est pas déployée et ne sera pas appelée tant que les secrets et l'URL ne seront pas configurés.
+Cette passerelle est implémentée dans le dépôt, mais elle n'est pas déployée. L'application ne pourra l'appeler qu'après configuration des secrets et de l'URL.
 
 ## Architecture
 - L'application ATHENA envoie uniquement le texte de synthèse au Worker.
@@ -8,9 +8,12 @@ Cette passerelle est prévue pour un déploiement Cloudflare Workers. Elle n'est
 - La clé Mistral reste dans les secrets Cloudflare, jamais dans GitHub ni dans l'application.
 - Un jeton ATHENA distinct protège l'accès au Worker.
 - CORS limite les appels au site GitHub Pages ATHENA.
+- Les corps de requête sont limités à 100 Ko et les prompts à 50 000 caractères.
+- La sortie du modèle est plafonnée à 2 500 tokens par appel.
 - Les prompts et les réponses ne sont pas écrits dans les journaux par ce code.
 
 ## Limites de cette première version
+- Aucun plafond mensuel de dépenses n'est encore appliqué côté serveur. Le plafond de sortie par appel ne suffit pas à garantir un budget de 5 €/mois. Ne pas déployer ni configurer une API payante avant d'ajouter un compteur mensuel fiable.
 - Texte uniquement : les photos et PDF ne sont pas transmis à l'IA.
 - Les photos sont seulement comptées/référencées dans le prompt.
 - Les valeurs DPE doivent être saisies dans la fiche diagnostic.
