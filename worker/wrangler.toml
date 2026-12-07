@@ -1,0 +1,7 @@
+name = "athena-ai-gateway"
+main = "index.js"
+compatibility_date = "2026-12-07"
+
+[vars]
+ALLOWED_ORIGIN = "https://contactavantdacheter-alt.github.io"
+MISTRAL_MODEL = "mistral-small-latest"
