@@ -375,7 +375,7 @@ function loadAiConfig(){
  catch(e){$('aiStatus').textContent='Le navigateur ne permet pas de conserver les paramètres sur cet appareil.';}
 }
 $('saveAiConfig').onclick=()=>{
- const endpoint=val('aiWorkerUrl').replace(/\\/+$/,'');
+ const endpoint=val('aiWorkerUrl').replace(/\/+$/,'');
  const token=$('aiAccessToken').value.trim();
  try{
   const parsed=new URL(endpoint);
@@ -386,7 +386,7 @@ $('saveAiConfig').onclick=()=>{
  }catch(e){$('aiStatus').textContent='Adresse invalide ou stockage local indisponible.';}
 };
 $('runAiAnalysis').onclick=async()=>{
- const endpoint=val('aiWorkerUrl').replace(/\\/+$/,'');
+ const endpoint=val('aiWorkerUrl').replace(/\/+$/,'');
  const token=$('aiAccessToken').value.trim();
  let parsed;
  try{parsed=new URL(endpoint);}catch(e){$('aiStatus').textContent='Configure d’abord une adresse de passerelle valide.';return;}
