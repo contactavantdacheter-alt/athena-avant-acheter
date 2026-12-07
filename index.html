@@ -288,7 +288,7 @@ function renderDossierManager(){
 }
 async function switchDossier(id){
  if(!id||id===state.activePropertyId)return;
- await saveState();
+ captureConclusionForm();await saveState();
  const next=(state.properties||[]).find(item=>item.id===id);if(!next)return;
  state.activePropertyId=next.id;Object.assign(state,dossierSnapshot(next));
  await saveState();loadPropertyForm();loadConclusionForm();renderDossierManager();renderObservations();renderQuestions();renderAnalysis();renderDiagnostics();renderDiagReviews();renderSummary();buildAnalysisPrompt();
@@ -298,7 +298,7 @@ $('dossierPicker').onchange=async()=>{try{await switchDossier($('dossierPicker')
 $('newDossier').onclick=async()=>{
  const label=prompt('Nom ou repère du nouveau dossier (ex. Maison rue des Lilas) :');if(label===null)return;
  try{
-  await saveState();
+  captureConclusionForm();await saveState();
   const snapshot={property:{dossierName:label.trim()},observations:[],questions:[],diagnostics:[],diagReviews:[]};
   const item={id:crypto.randomUUID(),title:label.trim()||'Nouveau dossier',...snapshot};
   state.properties.push(item);state.activePropertyId=item.id;Object.assign(state,dossierSnapshot(item));
@@ -307,7 +307,7 @@ $('newDossier').onclick=async()=>{
   showTab('property');
  }catch(e){alert('Création impossible : '+(e.message||'erreur de stockage'));}
 };
-$('saveProperty').onclick=async()=>{state.property={dossierName:(state.property||{}).dossierName||''};['address','type','area','rooms','year','price','visitDate','client','contact','generalNotes','clientPositive','clientVigilance','clientConclusion'].forEach(k=>state.property[k]=val(k));await saveState();renderDossierManager();$('saveStatus').textContent='Dossier enregistré';};
+$('saveProperty').onclick=async()=>{captureConclusionForm();state.property={...state.property,dossierName:(state.property||{}).dossierName||''};['address','type','area','rooms','year','price','visitDate','client','contact','generalNotes','clientPositive','clientVigilance','clientConclusion'].forEach(k=>state.property[k]=val(k));await saveState();renderDossierManager();$('saveStatus').textContent='Dossier enregistré';};
 $('photos').onchange=()=>{photoFiles=[...$('photos').files];$('preview').innerHTML='';photoFiles.forEach(f=>{const u=URL.createObjectURL(f);const img=document.createElement('img');img.src=u;$('preview').appendChild(img);});};
 async function fileToData(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});}
 async function addObs(forceUnknown=false){const text=forceUnknown?'Je ne sais pas / À vérifier':val('observation');if(!text&&!photoFiles.length){alert('Ajoute une observation ou au moins une photo.');return;}const photos=[];for(const f of photoFiles)photos.push({name:f.name,type:f.type,data:await fileToData(f)});state.observations.push({id:crypto.randomUUID(),room:currentRoom,category:val('category'),priority:forceUnknown?'À vérifier':val('priority'),text,photos,analysis:{finding:'',hypothesis:'',limits:'',nextStep:'',clientWording:'',alert:'À vérifier'},createdAt:new Date().toISOString()});await saveState();$('observation').value='';$('photos').value='';photoFiles=[];$('preview').innerHTML='';renderObservations();renderAnalysis();}
@@ -350,10 +350,11 @@ function buildAnalysisPrompt(){const p=state.property||{};$('analysisPrompt').va
  '','Relecture demandée : confronte les conclusions personnelles aux observations pièce par pièce, aux réponses aux questions, aux fiches de diagnostics et en priorité au DPE (classe énergie/climat, consommation, émissions, coût annuel et recommandations). Repère convergences, contradictions, oublis, risques de sous-estimation des travaux et informations à obtenir. Distingue faits issus des documents, déclarations, observations et hypothèses. Ne modifie jamais les notes originales. Propose une conclusion interne argumentée puis une version client claire et mesurée. Indique les éléments impossibles à vérifier et les pages du DPE à relire. Ne produis pas de diagnostic réglementaire.','','Joindre séparément les photos et diagnostics originaux à analyser. Compare les fiches avec les rapports sources : ne suppose jamais qu’une saisie manuelle est exhaustive.'
 ].join('\\n');}
 $('copyAnalysisPrompt').onclick=()=>{buildAnalysisPrompt();$('analysisPrompt').select();document.execCommand('copy');alert('Consignes copiées. Ajoute les photos et documents séparément dans ChatGPT.');};
+function captureConclusionForm(){['ownerImpression','ownerStrengths','ownerWeaknesses','ownerWorks','ownerBudget','ownerQuestions','ownerDecision','athenaCorrelation','athenaClientConclusion'].forEach(k=>{if($(k))state.property[k]=val(k);});}
 function loadConclusionForm(){const p=state.property||{};['ownerImpression','ownerStrengths','ownerWeaknesses','ownerWorks','ownerBudget','ownerQuestions','ownerDecision','athenaCorrelation','athenaClientConclusion'].forEach(k=>$(k).value=p[k]||'');}
-$('saveOwnerConclusion').onclick=async()=>{['ownerImpression','ownerStrengths','ownerWeaknesses','ownerWorks','ownerBudget','ownerQuestions','ownerDecision'].forEach(k=>state.property[k]=val(k));try{await saveState();$('conclusionSaveStatus').textContent='Tes conclusions sont enregistrées dans ce dossier';}catch(e){alert('Enregistrement impossible. Exporte une sauvegarde et vérifie l’espace disponible.');}};
-$('saveAthenaCorrelation').onclick=async()=>{state.property.athenaCorrelation=val('athenaCorrelation');state.property.athenaClientConclusion=val('athenaClientConclusion');try{await saveState();$('conclusionSaveStatus').textContent='Relecture ATHENA enregistrée';}catch(e){alert('Enregistrement impossible.');}};
-$('reviewOwnerConclusion').onclick=async()=>{['ownerImpression','ownerStrengths','ownerWeaknesses','ownerWorks','ownerBudget','ownerQuestions','ownerDecision'].forEach(k=>state.property[k]=val(k));try{await saveState();buildAnalysisPrompt();showTab('analysis');$('analysisPrompt').scrollIntoView({behavior:'smooth',block:'center'});}catch(e){alert('Enregistrement impossible avant la préparation de l’analyse.');}};
+$('saveOwnerConclusion').onclick=async()=>{captureConclusionForm();try{await saveState();$('conclusionSaveStatus').textContent='Tes conclusions sont enregistrées dans ce dossier';}catch(e){alert('Enregistrement impossible. Exporte une sauvegarde et vérifie l’espace disponible.');}};
+$('saveAthenaCorrelation').onclick=async()=>{captureConclusionForm();try{await saveState();$('conclusionSaveStatus').textContent='Relecture ATHENA enregistrée';}catch(e){alert('Enregistrement impossible.');}};
+$('reviewOwnerConclusion').onclick=async()=>{captureConclusionForm();try{await saveState();buildAnalysisPrompt();showTab('analysis');$('analysisPrompt').scrollIntoView({behavior:'smooth',block:'center'});}catch(e){alert('Enregistrement impossible avant la préparation de l’analyse.');}};
 
 
 function renderDiagReviews(){
@@ -362,6 +363,7 @@ function renderDiagReviews(){
  el.innerHTML=list.slice().reverse().map(d=>`<div class="entry">
   <small>${escapeHtml(d.type)} · ${escapeHtml(d.date||'Date non indiquée')} · ${escapeHtml(d.pages||'Pages non précisées')}</small>
   <p><b>Résultat :</b> ${escapeHtml(d.result||'Non renseigné')}</p>
+  ${(d.energyClass||d.climateClass||d.energyUse||d.emissions||d.annualCost)?`<p><b>DPE :</b> Énergie ${escapeHtml(d.energyClass||'—')} · Climat ${escapeHtml(d.climateClass||'—')} · ${escapeHtml(d.energyUse||'—')} kWh/m²/an · ${escapeHtml(d.emissions||'—')} kg CO₂/m²/an · Coût annuel ${escapeHtml(d.annualCost||'—')}</p>`:''}
   <p><b>Constats :</b><br>${escapeHtml(d.findings||'Non renseignés')}</p>
   <p><b>Recommandations du rapport :</b><br>${escapeHtml(d.works||'Non renseignées')}</p>
   <p><b>Points à vérifier :</b><br>${escapeHtml(d.questions||'Non renseignés')}</p>
@@ -374,7 +376,7 @@ $('addDiagReview').onclick=async()=>{
  const record={id:crypto.randomUUID(),type,date:val('diagDate'),validity:val('diagValidity'),author:val('diagAuthor'),pages:val('diagPages'),result:val('diagResult'),energyClass:val('diagEnergyClass'),climateClass:val('diagClimateClass'),energyUse:val('diagEnergyUse'),emissions:val('diagEmissions'),annualCost:val('diagAnnualCost'),findings:val('diagFindings'),works:val('diagWorks'),questions:val('diagQuestions'),crosscheck:val('diagCrosscheck'),source:val('diagSource'),createdAt:new Date().toISOString()};
  if(!record.result&&!record.findings&&!record.works&&!record.questions){alert('Renseigne au moins le résultat, un constat ou un point à vérifier.');return;}
  state.diagReviews=state.diagReviews||[];state.diagReviews.push(record);
- try{await saveState();['diagDate','diagValidity','diagAuthor','diagPages','diagResult','diagFindings','diagWorks','diagQuestions','diagCrosscheck','diagSource'].forEach(k=>$(k).value='');renderDiagReviews();buildAnalysisPrompt();alert('Fiche de diagnostic enregistrée.');}
+ try{await saveState();['diagDate','diagValidity','diagAuthor','diagPages','diagResult','diagEnergyClass','diagClimateClass','diagEnergyUse','diagEmissions','diagAnnualCost','diagFindings','diagWorks','diagQuestions','diagCrosscheck','diagSource'].forEach(k=>$(k).value='');renderDiagReviews();buildAnalysisPrompt();alert('Fiche de diagnostic enregistrée.');}
  catch(e){alert('Impossible d’enregistrer. Exporte une sauvegarde et vérifie l’espace disponible.');}
 };
 
