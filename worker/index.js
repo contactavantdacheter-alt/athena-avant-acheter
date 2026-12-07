@@ -201,19 +201,20 @@ export default {
       if (!settled) {
         return json({ error: "Résultat reçu mais compteur non régularisé. Réservation conservée ; contacte le support avant une nouvelle analyse." }, 503);
       }
-      const snapshot = await budgetSnapshot(env, month);
+      let snapshot = null;
+      try { snapshot = await budgetSnapshot(env, month); } catch {}
       return json({
         analysis,
         model: result.model || "mistral-small-latest",
         usage,
         costCents: actualCents,
-        budget: {
+        budget: snapshot ? {
           month,
           limitCents: snapshot.limit_cents,
           spentCents: snapshot.spent_cents,
           reservedCents: snapshot.reserved_cents,
           remainingCents: Math.max(0, snapshot.limit_cents - snapshot.spent_cents - snapshot.reserved_cents)
-        }
+        } : null
       });
     } catch {
       // Keep the reservation when provider or settlement outcome is uncertain.
