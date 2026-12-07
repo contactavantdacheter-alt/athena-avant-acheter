@@ -83,3 +83,36 @@ Le Worker et l'interface de configuration existent dans la branche de développe
 - Supabase — tarifs : https://supabase.com/pricing
 
 Ce document est un plan technique ; il ne signifie pas qu'un compte, un service, une clé ou une facturation a été activé.
+
+
+## Complément de conception sécurité et budget — 7 décembre 2026
+
+### Authentification
+La version actuelle du Worker n'est pas déployable : le jeton Bearer demandé par l'interface est conservé dans `localStorage`, donc accessible à tout script exécuté sur l'origine et récupérable depuis l'appareil. La vérification CORS ne protège pas contre un appel direct hors navigateur.
+
+La cible est Cloudflare Access avec une politique autorisant une seule adresse e-mail. Le Worker doit refuser toute requête sans identité Access validée et vérifier l'adresse exacte côté serveur via `ctx.access.getIdentity()`. La documentation Cloudflare confirme que l'accès peut protéger un Worker et son URL `workers.dev`. 
+
+### Compatibilité iPhone / Safari
+Pour éviter de dépendre d'un cookie Access envoyé en contexte tiers entre le site GitHub Pages et le domaine `workers.dev`, la cible de production est de servir l'application ATHENA et les routes API depuis le même Worker et la même origine. Cette migration n'est pas faite ; elle devra préserver les données locales et être testée avant de remplacer GitHub Pages.
+
+### Registre de dépenses
+D1 est une option gratuite pour un prototype à faible volume (quotas documentés : 5 millions de lignes lues/jour, 100 000 écrites/jour et 5 Go de stockage au niveau Free, avec blocage des requêtes au dépassement quotidien). Le registre devra utiliser des écritures conditionnelles atomiques / transactions pour empêcher deux appels simultanés de dépasser le plafond.
+
+Règles impératives :
+1. Plafond configuré en centimes d'euro : 500 au maximum par mois civil.
+2. Estimer prudemment le coût avant l'appel ; réserver ce montant atomiquement.
+3. Si prix du modèle, taux de change, usage maximal ou estimation sont inconnus : refuser l'appel.
+4. Si le fournisseur retourne une erreur ou si le résultat d'usage est absent : conserver la réservation jusqu'à réconciliation sûre ; ne pas supposer que l'appel n'a rien coûté.
+5. Après réponse, calculer le coût réel depuis les tokens entrée/sortie et les tarifs vérifiés, ajouter une marge de change, puis régulariser la réservation.
+6. Si la base est indisponible ou les quotas D1 dépassés : refuser l'analyse ; ne jamais basculer sur une base mémoire, locale ou payante.
+7. Afficher le cumul du mois et le solde avant chaque demande ; bloquer automatiquement à 5 €.
+8. Aucun achat de crédits, paiement à l'usage, Workers Paid ou autre montée en gamme sans accord explicite.
+
+### Sources Cloudflare consultées
+- Protection Access des Workers et des URL workers.dev : https://developers.cloudflare.com/workers/configuration/cloudflare-access/
+- URL workers.dev et gestion de l'accès : https://developers.cloudflare.com/workers/configuration/routing/workers-dev/
+- Quotas et limites Workers : https://developers.cloudflare.com/workers/platform/limits/
+- Tarification et quotas D1 : https://developers.cloudflare.com/d1/platform/pricing/
+- Dépassement des quotas gratuits D1 : https://developers.cloudflare.com/d1/reference/faq/
+
+**Aucune ressource Cloudflare n'a été créée ou déployée pendant cette étape.**
