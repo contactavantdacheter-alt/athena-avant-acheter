@@ -15,7 +15,15 @@ const json = (data, status = 200) => Response.json(data, {
 });
 
 function monthKey() {
-  return new Date().toISOString().slice(0, 7);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit"
+  }).formatToParts(new Date());
+  const year = parts.find(part => part.type === "year")?.value;
+  const month = parts.find(part => part.type === "month")?.value;
+  if (!year || !month) throw new Error("Impossible de déterminer le mois local.");
+  return `${year}-${month}`;
 }
 
 function requiredPositiveNumber(value) {
@@ -38,34 +46,24 @@ async function reserveBudget(env, month, reservationId, cents) {
     "INSERT OR IGNORE INTO athena_monthly_budget (month_key, limit_cents, spent_cents, reserved_cents) VALUES (?, ?, 0, 0)"
   ).bind(month, MONTHLY_LIMIT_CENTS).run();
 
-  const row = await env.DB.prepare(
-    "UPDATE athena_monthly_budget SET reserved_cents = reserved_cents + ?, updated_at = CURRENT_TIMESTAMP WHERE month_key = ? AND spent_cents + reserved_cents + ? <= limit_cents RETURNING month_key, limit_cents, spent_cents, reserved_cents"
-  ).bind(cents, month, cents).first();
-
-  if (!row) return null;
-
-  // If this insert fails, the reservation intentionally remains locked.
+  // D1 trigger increments the reserved balance in the same SQLite transaction
+  // as this insert, and aborts the insert if the monthly cap would be exceeded.
   await env.DB.prepare(
     "INSERT INTO athena_ai_reservations (id, month_key, reserved_cents, status) VALUES (?, ?, ?, 'reserved')"
   ).bind(reservationId, month, cents).run();
 
-  return row;
+  return await budgetSnapshot(env, month);
 }
 
-async function settleBudget(env, reservationId, month, reservedCents, actualCents) {
+async function settleBudget(env, reservationId, reservedCents, actualCents) {
   if (!Number.isSafeInteger(actualCents) || actualCents < 0 || actualCents > reservedCents) {
-    // Do not release any reservation when actual usage exceeds the safe estimate.
     return false;
   }
-  const result = await env.DB.batch([
-    env.DB.prepare(
-      "UPDATE athena_monthly_budget SET reserved_cents = reserved_cents - ?, spent_cents = spent_cents + ?, updated_at = CURRENT_TIMESTAMP WHERE month_key = ? AND reserved_cents >= ? AND spent_cents + ? <= limit_cents"
-    ).bind(reservedCents, actualCents, month, reservedCents, actualCents),
-    env.DB.prepare(
-      "UPDATE athena_ai_reservations SET actual_cents = ?, status = 'settled', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'reserved'"
-    ).bind(actualCents, reservationId)
-  ]);
-  return result?.[0]?.meta?.changes === 1 && result?.[1]?.meta?.changes === 1;
+  // D1 trigger moves reserved -> spent atomically with the reservation status.
+  const result = await env.DB.prepare(
+    "UPDATE athena_ai_reservations SET actual_cents = ?, status = 'settled', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'reserved' AND reserved_cents = ?"
+  ).bind(actualCents, reservationId, reservedCents).run();
+  return result?.meta?.changes === 1;
 }
 
 async function budgetSnapshot(env, month) {
@@ -197,7 +195,7 @@ export default {
         return json({ error: "Coût réel supérieur à la réservation. Analyse non restituée et réservation conservée pour contrôle." }, 502);
       }
       let settled = false;
-      try { settled = await settleBudget(env, reservationId, month, reserveCents, actualCents); } catch {}
+      try { settled = await settleBudget(env, reservationId, reserveCents, actualCents); } catch {}
       if (!settled) {
         return json({ error: "Résultat reçu mais compteur non régularisé. Réservation conservée ; contacte le support avant une nouvelle analyse." }, 503);
       }
