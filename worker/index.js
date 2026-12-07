@@ -62,10 +62,21 @@ export default {
     if (!env.MISTRAL_API_KEY) return json({ error: "La clé API Mistral n'est pas configurée côté serveur." }, 503, allowedOrigin);
 
     const declaredLength = Number(request.headers.get("Content-Length") || 0);
-    if (declaredLength > 70000) return json({ error: "Demande trop volumineuse." }, 413, allowedOrigin);
+    const MAX_BODY_BYTES = 100000;
+    if (declaredLength > MAX_BODY_BYTES) return json({ error: "Demande trop volumineuse." }, 413, allowedOrigin);
+
+    let rawBody;
+    try {
+      rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).length > MAX_BODY_BYTES) {
+        return json({ error: "Demande trop volumineuse." }, 413, allowedOrigin);
+      }
+    } catch {
+      return json({ error: "Corps de requête illisible." }, 400, allowedOrigin);
+    }
 
     let body;
-    try { body = await request.json(); }
+    try { body = JSON.parse(rawBody); }
     catch { return json({ error: "Corps JSON invalide." }, 400, allowedOrigin); }
 
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
@@ -82,7 +93,7 @@ export default {
         body: JSON.stringify({
           model: env.MISTRAL_MODEL || "mistral-small-latest",
           temperature: 0.2,
-          max_tokens: 5000,
+          max_tokens: 2500,
           messages: [
             { role: "system", content: "Tu es ATHENA, assistant d'aide à l'analyse pré-achat immobilier. Sois prudent, factuel, distingue faits, déclarations, hypothèses et points à vérifier. Ne pose aucun diagnostic réglementaire ou structurel. N'invente aucune information. Rédige une synthèse interne détaillée puis une formulation client claire, mesurée et rassurante sans minimiser les risques." },
             { role: "user", content: prompt }
