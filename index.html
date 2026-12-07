@@ -186,23 +186,17 @@
     </div>
 
  <div class="card">
-  <h2>Analyse IA connectée — préparation</h2>
-  <div class="notice">La passerelle sécurisée doit d'abord être déployée et configurée. La clé API Mistral restera côté serveur. Cette première version transmet uniquement le texte : les photos et PDF ne sont pas envoyés.</div>
-  <label for="aiWorkerUrl">Adresse de la passerelle ATHENA</label>
-  <input id="aiWorkerUrl" type="url" placeholder="https://nom-du-worker.workers.dev">
-  <label for="aiAccessToken">Jeton d'accès ATHENA</label>
-  <input id="aiAccessToken" type="password" autocomplete="off" placeholder="Jeton défini dans les secrets du Worker">
-  <div class="actions">
-    <button class="btn" id="saveAiConfig">Enregistrer la connexion sur cet appareil</button>
-    <button class="btn teal" id="runAiAnalysis">Lancer l'analyse IA</button>
-  </div>
-  <p class="hint" id="aiStatus" aria-live="polite">Aucune connexion IA configurée. Aucun appel ni coût ne sera déclenché tant que tu ne lances pas une analyse.</p>
-  <label for="aiResult">Résultat de l'analyse IA</label>
-  <textarea id="aiResult" rows="12" readonly placeholder="Le résultat apparaîtra ici après une analyse."></textarea>
-  <div class="actions"><button class="btn" id="saveAiResult" disabled>Enregistrer la relecture dans « Ma conclusion »</button></div>
-  <p class="hint">La connexion et le jeton sont conservés dans le stockage local du navigateur, pas dans les exports JSON du dossier. N'utilise cette fonction que sur ton appareil personnel.</p>
+  <h2>Analyse ATHENA assistée</h2>
+  <div class="notice">La connexion automatique à l'IA reste désactivée pendant la sécurisation du service et du plafond mensuel. Cette méthode fonctionne dès maintenant, sans clé API ni dépense supplémentaire : prépare les consignes, fais analyser le dossier dans ChatGPT, puis colle le résultat ici.</div>
+  <div class="actions"><button class="btn teal" id="copyAnalysisPrompt">Préparer et copier les consignes d'analyse</button></div>
+  <label for="analysisPrompt">Consignes préparées à partir du dossier sélectionné</label>
+  <textarea id="analysisPrompt" readonly rows="9"></textarea>
+  <p class="hint">Dans ChatGPT, joins séparément les photos et les diagnostics PDF originaux. Demande une analyse croisée des observations, des réponses aux questions, de tes conclusions et du DPE. Vérifie le résultat avant de l'enregistrer.</p>
+  <label for="aiResult">Coller ici le résultat de l'analyse</label>
+  <textarea id="aiResult" rows="12" placeholder="Colle ici la réponse obtenue dans ChatGPT. ATHENA conservera cette relecture dans le dossier."></textarea>
+  <p class="hint" id="aiStatus" aria-live="polite">Aucun résultat IA enregistré dans ce dossier.</p>
+  <div class="actions"><button class="btn" id="saveAiResult">Enregistrer la relecture dans « Ma conclusion »</button></div>
 </div>
-<div class="card"><h2>Préparer une analyse assistée manuelle</h2><p class="hint">En cas d'indisponibilité de la passerelle, tu peux toujours copier les consignes dans ChatGPT. Ajoute séparément les photos et diagnostics originaux.</p><div class="actions"><button class="btn" id="copyAnalysisPrompt">Copier les consignes</button></div><textarea id="analysisPrompt" readonly rows="9"></textarea></div>
 </section>
 
   <section id="conclusion" class="panel hidden">
@@ -370,53 +364,13 @@ function buildAnalysisPrompt(){const p=state.property||{};$('analysisPrompt').va
  '','Relecture demandée : confronte les conclusions personnelles aux observations pièce par pièce, aux réponses aux questions, aux fiches de diagnostics et en priorité au DPE (classe énergie/climat, consommation, émissions, coût annuel et recommandations). Repère convergences, contradictions, oublis, risques de sous-estimation des travaux et informations à obtenir. Distingue faits issus des documents, déclarations, observations et hypothèses. Ne modifie jamais les notes originales. Propose une conclusion interne argumentée puis une version client claire et mesurée. Indique les éléments impossibles à vérifier et les pages du DPE à relire. Ne produis pas de diagnostic réglementaire.','','Joindre séparément les photos et diagnostics originaux à analyser. Compare les fiches avec les rapports sources : ne suppose jamais qu’une saisie manuelle est exhaustive.'
 ].join('\\n');}
 $('copyAnalysisPrompt').onclick=()=>{buildAnalysisPrompt();$('analysisPrompt').select();document.execCommand('copy');alert('Consignes copiées. Ajoute les photos et documents séparément dans ChatGPT.');};
-function loadAiConfig(){
- try{$('aiWorkerUrl').value=localStorage.getItem('athena-ai-worker-url')||'';$('aiAccessToken').value=localStorage.getItem('athena-ai-access-token')||'';}
- catch(e){$('aiStatus').textContent='Le navigateur ne permet pas de conserver les paramètres sur cet appareil.';}
-}
-$('saveAiConfig').onclick=()=>{
- const endpoint=val('aiWorkerUrl').replace(/\/+$/,'');
- const token=$('aiAccessToken').value.trim();
- try{
-  const parsed=new URL(endpoint);
-  if(parsed.protocol!=='https:'||!token){$('aiStatus').textContent='Indique une adresse HTTPS et le jeton d’accès.';return;}
-  localStorage.setItem('athena-ai-worker-url',endpoint);
-  localStorage.setItem('athena-ai-access-token',token);
-  $('aiStatus').textContent='Paramètres enregistrés sur cet appareil. La passerelle doit être déployée avant le premier appel.';
- }catch(e){$('aiStatus').textContent='Adresse invalide ou stockage local indisponible.';}
-};
-$('runAiAnalysis').onclick=async()=>{
- const endpoint=val('aiWorkerUrl').replace(/\/+$/,'');
- const token=$('aiAccessToken').value.trim();
- let parsed;
- try{parsed=new URL(endpoint);}catch(e){$('aiStatus').textContent='Configure d’abord une adresse de passerelle valide.';return;}
- if(parsed.protocol!=='https:'||!token){$('aiStatus').textContent='Configure l’adresse HTTPS et le jeton d’accès.';return;}
- try{localStorage.setItem('athena-ai-worker-url',endpoint);localStorage.setItem('athena-ai-access-token',token);}catch(e){}
- buildAnalysisPrompt();
- const prompt=$('analysisPrompt').value;
- if(!prompt){$('aiStatus').textContent='Aucun contenu à analyser.';return;}
- $('runAiAnalysis').disabled=true;$('saveAiResult').disabled=true;
- $('aiStatus').textContent='Analyse en cours… Le texte du dossier est transmis à la passerelle IA.';
- try{
-  const response=await fetch(endpoint+'/analyze',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({prompt})});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error||('Erreur HTTP '+response.status));
-  if(typeof data.analysis!=='string'||!data.analysis.trim())throw new Error('La réponse IA est vide.');
-  $('aiResult').value=data.analysis;
-  $('saveAiResult').disabled=false;
-  const usage=data.usage?.total_tokens?(' · '+data.usage.total_tokens+' tokens consommés'):'';
-  $('aiStatus').textContent='Analyse terminée avec '+(data.model||'le modèle configuré')+usage+'. Vérifie le résultat avant de l’enregistrer.';
- }catch(e){$('aiStatus').textContent='Analyse non réalisée : '+(e.message||'connexion impossible')+'. Tu peux utiliser la préparation manuelle ci-dessous.';}
- finally{$('runAiAnalysis').disabled=false;}
-};
 $('saveAiResult').onclick=async()=>{
  const result=$('aiResult').value.trim();
- if(!result){$('aiStatus').textContent='Aucun résultat à enregistrer.';return;}
+ if(!result){$('aiStatus').textContent='Colle d’abord le résultat de ton analyse.';return;}
  state.property.athenaCorrelation=result;
  try{await saveState();$('aiStatus').textContent='Relecture IA enregistrée dans ce dossier. La conclusion client reste séparée et doit être validée par toi.';}
  catch(e){$('aiStatus').textContent='Enregistrement impossible. Exporte une sauvegarde avant toute nouvelle manipulation.';}
 };
-loadAiConfig();
 
 function captureConclusionForm(){['ownerImpression','ownerStrengths','ownerWeaknesses','ownerWorks','ownerBudget','ownerQuestions','ownerDecision','athenaCorrelation','athenaClientConclusion'].forEach(k=>{if($(k))state.property[k]=val(k);});}
 function loadConclusionForm(){const p=state.property||{};['ownerImpression','ownerStrengths','ownerWeaknesses','ownerWorks','ownerBudget','ownerQuestions','ownerDecision','athenaCorrelation','athenaClientConclusion'].forEach(k=>$(k).value=p[k]||'');}
