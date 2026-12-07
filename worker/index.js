@@ -146,18 +146,19 @@ export default {
     try {
       reservation = await reserveBudget(env, month, reservationId, reserveCents);
     } catch {
-      return json({ error: "Registre de budget indisponible. Analyse bloquée." }, 503);
-    }
-    if (!reservation) {
       let snapshot;
       try { snapshot = await budgetSnapshot(env, month); }
-      catch { return json({ error: "Budget indisponible. Analyse bloquée." }, 503); }
-      return json({
-        error: "Plafond mensuel ATHENA de 5 € atteint ou réservation impossible.",
-        limitCents: snapshot.limit_cents,
-        spentCents: snapshot.spent_cents,
-        reservedCents: snapshot.reserved_cents
-      }, 429);
+      catch { return json({ error: "Registre de budget indisponible. Analyse bloquée." }, 503); }
+      const remaining = Math.max(0, snapshot.limit_cents - snapshot.spent_cents - snapshot.reserved_cents);
+      if (remaining < reserveCents) {
+        return json({
+          error: "Plafond mensuel ATHENA de 5 € atteint ou réservation impossible.",
+          limitCents: snapshot.limit_cents,
+          spentCents: snapshot.spent_cents,
+          reservedCents: snapshot.reserved_cents
+        }, 429);
+      }
+      return json({ error: "Réservation impossible. Analyse bloquée par sécurité." }, 503);
     }
 
     try {
