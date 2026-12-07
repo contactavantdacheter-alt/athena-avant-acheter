@@ -1,87 +1,166 @@
 /**
- * ATHENA AI gateway — Cloudflare Worker
- * Never expose MISTRAL_API_KEY in the PWA or repository.
- * Required Worker secrets: MISTRAL_API_KEY, ATHENA_ACCESS_TOKEN
- * Required variable: ALLOWED_ORIGIN (exact GitHub Pages origin)
+ * ATHENA AI gateway — protected Cloudflare Worker.
+ * This Worker intentionally fails closed until Access, D1, and pricing
+ * configuration are supplied. Never put provider credentials in the PWA.
  */
-const json = (data, status = 200, origin = "") => new Response(JSON.stringify(data), {
+const MAX_BODY_BYTES = 100_000;
+const MAX_PROMPT_CHARS = 50_000;
+const MAX_OUTPUT_TOKENS = 2_500;
+const MONTHLY_LIMIT_CENTS = 500;
+const SYSTEM_PROMPT = "Tu es ATHENA, assistant d'aide à l'analyse pré-achat immobilier. Sois prudent, factuel, distingue faits, déclarations, hypothèses et points à vérifier. Ne pose aucun diagnostic réglementaire ou structurel. N'invente aucune information. Rédige une synthèse interne détaillée puis une formulation client claire, mesurée et rassurante sans minimiser les risques.";
+
+const json = (data, status = 200) => Response.json(data, {
   status,
-  headers: {
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store",
-    ...(origin ? {
-      "Access-Control-Allow-Origin": origin,
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
-      "Vary": "Origin"
-    } : {})
-  }
+  headers: { "Cache-Control": "no-store" }
 });
 
-function constantTimeEqual(a, b) {
-  if (typeof a !== "string" || typeof b !== "string" || !a || !b) return false;
-  let diff = a.length ^ b.length;
-  const length = Math.max(a.length, b.length);
-  for (let i = 0; i < length; i++) {
-    diff |= (a.charCodeAt(i % a.length) || 0) ^ (b.charCodeAt(i % b.length) || 0);
+function monthKey() {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function requiredPositiveNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function costCents(inputTokens, outputTokens, env) {
+  const inputRate = requiredPositiveNumber(env.MISTRAL_INPUT_USD_PER_MILLION);
+  const outputRate = requiredPositiveNumber(env.MISTRAL_OUTPUT_USD_PER_MILLION);
+  const usdToEur = requiredPositiveNumber(env.USD_TO_EUR_MAX);
+  if (!inputRate || !outputRate || !usdToEur) return null;
+  // 15% safety margin covers small billing/rounding variations.
+  const usd = (inputTokens * inputRate + outputTokens * outputRate) / 1_000_000;
+  return Math.ceil(usd * usdToEur * 1.15 * 100);
+}
+
+async function reserveBudget(env, month, reservationId, cents) {
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO athena_monthly_budget (month_key, limit_cents, spent_cents, reserved_cents) VALUES (?, ?, 0, 0)"
+  ).bind(month, MONTHLY_LIMIT_CENTS).run();
+
+  const row = await env.DB.prepare(
+    "UPDATE athena_monthly_budget SET reserved_cents = reserved_cents + ?, updated_at = CURRENT_TIMESTAMP WHERE month_key = ? AND spent_cents + reserved_cents + ? <= limit_cents RETURNING month_key, limit_cents, spent_cents, reserved_cents"
+  ).bind(cents, month, cents).first();
+
+  if (!row) return null;
+
+  // If this insert fails, the reservation intentionally remains locked.
+  await env.DB.prepare(
+    "INSERT INTO athena_ai_reservations (id, month_key, reserved_cents, status) VALUES (?, ?, ?, 'reserved')"
+  ).bind(reservationId, month, cents).run();
+
+  return row;
+}
+
+async function settleBudget(env, reservationId, month, reservedCents, actualCents) {
+  if (!Number.isSafeInteger(actualCents) || actualCents < 0 || actualCents > reservedCents) {
+    // Do not release any reservation when actual usage exceeds the safe estimate.
+    return false;
   }
-  return diff === 0;
+  const result = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE athena_monthly_budget SET reserved_cents = reserved_cents - ?, spent_cents = spent_cents + ?, updated_at = CURRENT_TIMESTAMP WHERE month_key = ? AND reserved_cents >= ? AND spent_cents + ? <= limit_cents"
+    ).bind(reservedCents, actualCents, month, reservedCents, actualCents),
+    env.DB.prepare(
+      "UPDATE athena_ai_reservations SET actual_cents = ?, status = 'settled', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'reserved'"
+    ).bind(actualCents, reservationId)
+  ]);
+  return result?.[0]?.meta?.changes === 1 && result?.[1]?.meta?.changes === 1;
+}
+
+async function budgetSnapshot(env, month) {
+  const row = await env.DB.prepare(
+    "SELECT limit_cents, spent_cents, reserved_cents FROM athena_monthly_budget WHERE month_key = ?"
+  ).bind(month).first();
+  return row || { limit_cents: MONTHLY_LIMIT_CENTS, spent_cents: 0, reserved_cents: 0 };
 }
 
 export default {
-  async fetch(request, env) {
-    const origin = request.headers.get("Origin") || "";
-    const allowedOrigin = env.ALLOWED_ORIGIN || "";
-    if (!allowedOrigin || origin !== allowedOrigin) return json({ error: "Origine non autorisée." }, 403);
-
-    if (request.method === "OPTIONS") {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "Access-Control-Allow-Origin": allowedOrigin,
-          "Access-Control-Allow-Methods": "POST, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, Authorization",
-          "Access-Control-Max-Age": "86400",
-          "Vary": "Origin"
-        }
-      });
+  async fetch(request, env, ctx) {
+    // Access must be enabled on this Worker. No static bearer token fallback.
+    if (!ctx.access) return json({ error: "Connexion Cloudflare Access obligatoire." }, 401);
+    const identity = await ctx.access.getIdentity();
+    const allowedEmail = (env.ACCESS_ALLOWED_EMAIL || "").trim().toLowerCase();
+    const userEmail = (identity?.email || "").trim().toLowerCase();
+    if (!allowedEmail || !userEmail || userEmail !== allowedEmail) {
+      return json({ error: "Compte non autorisé." }, 403);
     }
 
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ status: "ok", provider: "mistral", mode: "text-only" }, 200, allowedOrigin);
+      return json({ status: "ok", access: "authenticated", ai: "disabled-until-configured" });
+    }
+    if (url.pathname === "/budget" && request.method === "GET") {
+      if (!env.DB) return json({ error: "Registre de budget D1 non configuré." }, 503);
+      try {
+        const snapshot = await budgetSnapshot(env, monthKey());
+        return json({
+          month: monthKey(),
+          limitCents: snapshot.limit_cents,
+          spentCents: snapshot.spent_cents,
+          reservedCents: snapshot.reserved_cents,
+          remainingCents: Math.max(0, snapshot.limit_cents - snapshot.spent_cents - snapshot.reserved_cents)
+        });
+      } catch {
+        return json({ error: "Registre de budget indisponible. Analyse bloquée." }, 503);
+      }
     }
     if (url.pathname !== "/analyze" || request.method !== "POST") {
-      return json({ error: "Route inconnue." }, 404, allowedOrigin);
+      return json({ error: "Route inconnue." }, 404);
     }
 
-    const suppliedToken = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-    if (!constantTimeEqual(suppliedToken, env.ATHENA_ACCESS_TOKEN)) {
-      return json({ error: "Accès refusé." }, 401, allowedOrigin);
+    if (!env.DB || !env.MISTRAL_API_KEY) {
+      return json({ error: "Service non configuré : aucun appel IA n'a été lancé." }, 503);
     }
-    if (!env.MISTRAL_API_KEY) return json({ error: "La clé API Mistral n'est pas configurée côté serveur." }, 503, allowedOrigin);
+    const inputRate = requiredPositiveNumber(env.MISTRAL_INPUT_USD_PER_MILLION);
+    const outputRate = requiredPositiveNumber(env.MISTRAL_OUTPUT_USD_PER_MILLION);
+    const usdToEur = requiredPositiveNumber(env.USD_TO_EUR_MAX);
+    if (!inputRate || !outputRate || !usdToEur) {
+      return json({ error: "Tarifs et conversion monétaire non configurés. Analyse bloquée sans coût." }, 503);
+    }
 
     const declaredLength = Number(request.headers.get("Content-Length") || 0);
-    const MAX_BODY_BYTES = 100000;
-    if (declaredLength > MAX_BODY_BYTES) return json({ error: "Demande trop volumineuse." }, 413, allowedOrigin);
-
+    if (declaredLength > MAX_BODY_BYTES) return json({ error: "Demande trop volumineuse." }, 413);
     let rawBody;
     try {
       rawBody = await request.text();
-      if (new TextEncoder().encode(rawBody).length > MAX_BODY_BYTES) {
-        return json({ error: "Demande trop volumineuse." }, 413, allowedOrigin);
-      }
+      if (new TextEncoder().encode(rawBody).length > MAX_BODY_BYTES) return json({ error: "Demande trop volumineuse." }, 413);
     } catch {
-      return json({ error: "Corps de requête illisible." }, 400, allowedOrigin);
+      return json({ error: "Corps de requête illisible." }, 400);
+    }
+    let body;
+    try { body = JSON.parse(rawBody); } catch { return json({ error: "Corps JSON invalide." }, 400); }
+    const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
+    if (!prompt) return json({ error: "Le texte d'analyse est vide." }, 400);
+    if (prompt.length > MAX_PROMPT_CHARS) return json({ error: "Le texte dépasse la limite autorisée." }, 413);
+
+    // UTF-8 bytes are used as a deliberately conservative upper bound for
+    // input tokens. If actual usage exceeds the reservation, keep it locked.
+    const inputBytes = new TextEncoder().encode(SYSTEM_PROMPT + prompt).length + 512;
+    const reserveCents = costCents(inputBytes, MAX_OUTPUT_TOKENS, env);
+    if (reserveCents === null || reserveCents <= 0 || reserveCents > MONTHLY_LIMIT_CENTS) {
+      return json({ error: "Impossible de calculer une réservation sûre. Analyse bloquée." }, 503);
     }
 
-    let body;
-    try { body = JSON.parse(rawBody); }
-    catch { return json({ error: "Corps JSON invalide." }, 400, allowedOrigin); }
-
-    const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
-    if (!prompt) return json({ error: "Le texte d'analyse est vide." }, 400, allowedOrigin);
-    if (prompt.length > 50000) return json({ error: "Le texte dépasse la limite de 50 000 caractères." }, 413, allowedOrigin);
+    const month = monthKey();
+    const reservationId = crypto.randomUUID();
+    let reservation;
+    try {
+      reservation = await reserveBudget(env, month, reservationId, reserveCents);
+    } catch {
+      return json({ error: "Registre de budget indisponible. Analyse bloquée." }, 503);
+    }
+    if (!reservation) {
+      let snapshot;
+      try { snapshot = await budgetSnapshot(env, month); }
+      catch { return json({ error: "Budget indisponible. Analyse bloquée." }, 503); }
+      return json({
+        error: "Plafond mensuel ATHENA de 5 € atteint ou réservation impossible.",
+        limitCents: snapshot.limit_cents,
+        spentCents: snapshot.spent_cents,
+        reservedCents: snapshot.reserved_cents
+      }, 429);
+    }
 
     try {
       const upstream = await fetch("https://api.mistral.ai/v1/chat/completions", {
@@ -91,35 +170,54 @@ export default {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          model: env.MISTRAL_MODEL || "mistral-small-latest",
+          model: "mistral-small-latest",
           temperature: 0.2,
-          max_tokens: 2500,
+          max_tokens: MAX_OUTPUT_TOKENS,
           messages: [
-            { role: "system", content: "Tu es ATHENA, assistant d'aide à l'analyse pré-achat immobilier. Sois prudent, factuel, distingue faits, déclarations, hypothèses et points à vérifier. Ne pose aucun diagnostic réglementaire ou structurel. N'invente aucune information. Rédige une synthèse interne détaillée puis une formulation client claire, mesurée et rassurante sans minimiser les risques." },
+            { role: "system", content: SYSTEM_PROMPT },
             { role: "user", content: prompt }
           ]
         })
       });
-
       const result = await upstream.json().catch(() => ({}));
       if (!upstream.ok) {
-        const status = upstream.status === 429 ? 429 : upstream.status >= 500 ? 502 : 400;
-        return json({
-          error: status === 429 ? "Limite temporaire du fournisseur IA atteinte." : "Le fournisseur IA a refusé la demande.",
-          providerStatus: upstream.status
-        }, status, allowedOrigin);
+        // Keep the reservation: provider-side billing state may be uncertain.
+        return json({ error: "Le fournisseur IA a refusé la demande. La réservation est conservée par sécurité.", providerStatus: upstream.status }, upstream.status === 429 ? 429 : 502);
       }
       const analysis = result?.choices?.[0]?.message?.content;
-      if (typeof analysis !== "string" || !analysis.trim()) {
-        return json({ error: "Réponse IA vide ou non reconnue." }, 502, allowedOrigin);
+      const usage = result?.usage;
+      if (typeof analysis !== "string" || !analysis.trim() ||
+          !Number.isSafeInteger(usage?.prompt_tokens) ||
+          !Number.isSafeInteger(usage?.completion_tokens)) {
+        return json({ error: "Usage fournisseur absent ou réponse invalide. Réservation conservée par sécurité." }, 502);
       }
+
+      const actualCents = costCents(usage.prompt_tokens, usage.completion_tokens, env);
+      if (actualCents === null || actualCents > reserveCents) {
+        return json({ error: "Coût réel supérieur à la réservation. Analyse non restituée et réservation conservée pour contrôle." }, 502);
+      }
+      let settled = false;
+      try { settled = await settleBudget(env, reservationId, month, reserveCents, actualCents); } catch {}
+      if (!settled) {
+        return json({ error: "Résultat reçu mais compteur non régularisé. Réservation conservée ; contacte le support avant une nouvelle analyse." }, 503);
+      }
+      const snapshot = await budgetSnapshot(env, month);
       return json({
         analysis,
-        model: result.model || env.MISTRAL_MODEL || "mistral-small-latest",
-        usage: result.usage || null
-      }, 200, allowedOrigin);
+        model: result.model || "mistral-small-latest",
+        usage,
+        costCents: actualCents,
+        budget: {
+          month,
+          limitCents: snapshot.limit_cents,
+          spentCents: snapshot.spent_cents,
+          reservedCents: snapshot.reserved_cents,
+          remainingCents: Math.max(0, snapshot.limit_cents - snapshot.spent_cents - snapshot.reserved_cents)
+        }
+      });
     } catch {
-      return json({ error: "Connexion au fournisseur IA impossible. Réessaie lorsque le réseau sera disponible." }, 502, allowedOrigin);
+      // Keep the reservation when provider or settlement outcome is uncertain.
+      return json({ error: "Résultat incertain. Réservation conservée par sécurité ; réessaie uniquement après vérification." }, 502);
     }
   }
 };
