@@ -8,3 +8,7 @@ compatibility_date = "2026-12-07"
 # Protect this Worker with Cloudflare Access before publishing it.
 # Add ACCESS_ALLOWED_EMAIL, MISTRAL_API_KEY and the reviewed pricing variables
 # as server-side environment variables/secrets. Never put them in the PWA.
+
+[assets]
+directory = "../public"
+binding = "ASSETS"
