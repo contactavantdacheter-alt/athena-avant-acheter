@@ -123,3 +123,30 @@ Règles impératives :
 ## Parcours utilisable immédiatement
 
 Sur la branche de développement, l'onglet Analyse ATHENA conserve un parcours sans coût API : ATHENA prépare les consignes à partir du dossier choisi ; l'utilisateur les copie dans ChatGPT, ajoute séparément les photos et diagnostics sources, puis colle le résultat dans ATHENA. Le résultat est enregistré dans la relecture du dossier, sans écraser les réponses ou conclusions originales. La formulation client reste dans son champ distinct et nécessite validation. L'analyse automatique via Worker est retirée de l'interface jusqu'à la mise en place de l'authentification et du compteur.
+
+
+## Implémentation sécurité côté Worker — 7 décembre 2026
+
+La passerelle a été remplacée sur la branche de développement par une version qui :
+- exige une identité Cloudflare Access via `ctx.access.getIdentity()` et une adresse e-mail autorisée côté serveur ;
+- n'accepte plus le jeton Bearer statique ;
+- exige le binding D1 et les tarifs + conversion monétaire avant tout appel ;
+- réserve le coût estimé dans un compteur mensuel de 500 centimes avant l'appel IA ;
+- utilise une mise à jour SQL conditionnelle atomique pour réserver le budget ;
+- conserve toute réservation si l'usage ou la régularisation sont incertains ;
+- limite le corps à 100 Ko, le prompt à 50 000 caractères et la sortie à 2 500 tokens.
+
+Le schéma SQL est fourni dans `worker/migrations/0001_ai_budget.sql`. La configuration Wrangler ne contient volontairement aucun identifiant D1 ni secret ; ils ne seront ajoutés qu'après création réelle de la base et validation de la configuration.
+
+La tarification publique Mistral consultée affiche pour `mistral-small-latest` 0,15 USD / million de tokens en entrée et 0,60 USD / million en sortie. Le Worker ne fige pas ces tarifs : il exige des variables explicites revérifiées à l'activation. Source : https://docs.mistral.ai/inference/pricing
+
+### Vérifications effectuées
+- Syntaxe JavaScript du Worker vérifiée par analyseur JavaScript : OK.
+- Syntaxe du script intégré dans `index.html` vérifiée : OK.
+- Identifiants HTML dupliqués : aucun.
+- Contrôles d'interface de l'analyse manuelle présents.
+- Aucun test d'exécution sur Cloudflare, aucun test D1 distant, aucune analyse réelle Mistral : non exécutés.
+- Aucune ressource Cloudflare créée, aucun déploiement, aucun secret API, aucun paiement.
+
+### Prochaine étape bloquante
+Créer la base D1 gratuite, appliquer la migration, configurer Access sur le Worker et tester les scénarios de refus avant toute activation de Mistral. La migration de l'application vers la même origine que le Worker reste nécessaire pour une connexion fiable dans Safari.
