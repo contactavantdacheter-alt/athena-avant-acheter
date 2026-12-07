@@ -104,6 +104,9 @@ export default {
       }
     }
     if (url.pathname !== "/analyze" || request.method !== "POST") {
+      if ((request.method === "GET" || request.method === "HEAD") && env.ASSETS) {
+        return env.ASSETS.fetch(request);
+      }
       return json({ error: "Route inconnue." }, 404);
     }
 
