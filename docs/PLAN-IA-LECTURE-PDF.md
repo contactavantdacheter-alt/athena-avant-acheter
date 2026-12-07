@@ -68,7 +68,9 @@ Le Worker et l'interface de configuration existent dans la branche de développe
 - [ ] Ajouter l'extraction locale PDF.js et le retour des pages sans texte.
 - [ ] Ajouter l'écran de prévisualisation et de validation des données extraites.
 - [x] Développer le Worker minimal, sans clé ni service activé dans cette étape.
-- [x] Ajouter l'écran de configuration et le bouton d'analyse distante ; l'appel reste impossible tant que l'URL et le jeton ne sont pas configurés.
+- [x] Retirer de l'interface le jeton statique stocké dans le navigateur et désactiver l'appel distant non sécurisé.
+- [x] Conserver un parcours immédiat d'analyse manuelle : copier le prompt du dossier, joindre les sources dans ChatGPT, coller et enregistrer le résultat dans ATHENA.
+- [ ] Réimplémenter l'analyse distante uniquement après authentification Cloudflare Access et plafond D1.
 - [ ] Ajouter un contrôle mensuel de dépenses côté serveur, fiable et persistant (prérequis avant toute activation API payante).
 - [ ] Tester le Worker en environnement isolé, puis sur iPhone : réseau absent, reprise réseau, erreurs API, limites et sauvegarde.
 - [ ] Demander l'accord explicite avant tout compte fournisseur, clé API, crédit ou déploiement.
@@ -116,3 +118,8 @@ Règles impératives :
 - Dépassement des quotas gratuits D1 : https://developers.cloudflare.com/d1/reference/faq/
 
 **Aucune ressource Cloudflare n'a été créée ou déployée pendant cette étape.**
+
+
+## Parcours utilisable immédiatement
+
+Sur la branche de développement, l'onglet Analyse ATHENA conserve un parcours sans coût API : ATHENA prépare les consignes à partir du dossier choisi ; l'utilisateur les copie dans ChatGPT, ajoute séparément les photos et diagnostics sources, puis colle le résultat dans ATHENA. Le résultat est enregistré dans la relecture du dossier, sans écraser les réponses ou conclusions originales. La formulation client reste dans son champ distinct et nécessite validation. L'analyse automatique via Worker est retirée de l'interface jusqu'à la mise en place de l'authentification et du compteur.
