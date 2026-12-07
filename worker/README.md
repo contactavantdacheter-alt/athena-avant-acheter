@@ -53,3 +53,32 @@ Architecture retenue pour la prochaine version :
 Cloudflare documente la protection des Workers, y compris les URL `workers.dev`, par Access. D1 a des quotas gratuits, mais les requêtes sont bloquées si les limites quotidiennes gratuites sont dépassées. Cela doit conduire à un refus temporaire de l'analyse, jamais à une bascule payante automatique.
 
 La version actuelle avec `ATHENA_ACCESS_TOKEN` dans le navigateur est conservée uniquement comme prototype non déployable et doit être remplacée avant toute activation.
+
+
+## Worker sécurisé et registre D1 — étape de développement
+
+Le fichier `index.js` a été remplacé par une version qui :
+- exige `ctx.access` et compare l'adresse authentifiée à `ACCESS_ALLOWED_EMAIL` ;
+- n'accepte plus de jeton Bearer statique ;
+- exige le binding D1 `DB` et une configuration tarifaire explicite avant tout appel ;
+- réserve atomiquement le coût maximal estimé dans le budget mensuel avant d'appeler Mistral ;
+- conserve la réservation si le résultat de facturation est incertain, si le fournisseur échoue ou si D1 ne peut pas régulariser ;
+- refuse les appels si les tarifs ou la conversion USD/EUR sont absents ;
+- limite le modèle à `mistral-small-latest`, la sortie à 2 500 tokens et le corps à 100 Ko.
+
+Le schéma D1 est dans `worker/migrations/0001_ai_budget.sql`. Il crée un plafond de 500 centimes d'euro par mois civil. Les réservations sont comptabilisées avant l'appel ; elles ne sont libérées qu'après réception d'un usage valide et régularisation confirmée.
+
+### Configuration à faire ultérieurement, après validation
+1. Créer une base D1 gratuite et appliquer la migration SQL.
+2. Ajouter un binding `DB` dans le fichier Wrangler avec l'identifiant réel de la base.
+3. Protéger ce Worker avec Cloudflare Access et autoriser une seule adresse e-mail.
+4. Définir les secrets/variables `ACCESS_ALLOWED_EMAIL`, `MISTRAL_API_KEY`, `MISTRAL_INPUT_USD_PER_MILLION`, `MISTRAL_OUTPUT_USD_PER_MILLION` et `USD_TO_EUR_MAX`.
+5. Les valeurs tarifaires et le taux de conversion doivent être revérifiés avant activation. En leur absence, l'API refuse de lancer une analyse.
+
+La tarification Mistral publiée indique actuellement pour `mistral-small-latest` 0,15 USD par million de tokens en entrée et 0,60 USD par million en sortie. Ces valeurs sont documentées comme variables de configuration et ne sont pas codées en dur dans le Worker ; elles doivent être revérifiées à l'activation. L'inférence régionale peut entraîner une majoration. Source : https://docs.mistral.ai/inference/pricing
+
+### Limites connues / tests requis
+- Le Worker est un endpoint API ; il n'est pas encore servi sur la même origine que l'application ATHENA. La migration de l'interface et de l'API vers une même origine reste requise pour éviter les difficultés de cookies Access tiers dans Safari.
+- Aucun test de déploiement n'a été exécuté. Tester impérativement les appels non authentifiés, l'adresse non autorisée, la concurrence de réservations, le plafond atteint, l'indisponibilité D1, l'échec Mistral, l'usage absent et le règlement réussi.
+- Une réservation non régularisée reste bloquée dans le budget ; une procédure de réconciliation administrative sera nécessaire avant toute réutilisation de ce montant.
+- Aucun service Cloudflare n'a été créé ou déployé ; aucune clé API n'a été ajoutée ; aucun paiement n'a été engagé.
