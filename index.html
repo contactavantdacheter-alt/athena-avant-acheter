@@ -189,9 +189,35 @@ let db, currentRoom='Entrée', photoFiles=[], docFiles=[];
 const roomNames=['Entrée','Séjour','Cuisine','Chambre 1','Chambre 2','Chambre 3','Salle de bains','WC','Couloir','Combles','Cave','Garage','Façade','Toiture','Extérieur','Autre'];
 const $=id=>document.getElementById(id);
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains('state'))d.createObjectStore('state');};req.onsuccess=()=>{db=req.result;resolve(db)};req.onerror=()=>reject(req.error);});}
-function getState(){return new Promise((resolve,reject)=>{const r=db.transaction('state').objectStore('state').get('main');r.onsuccess=()=>resolve(r.result||{property:{},observations:[],questions:[],diagnostics:[],diagReviews:[]});r.onerror=()=>reject(r.error||new Error('Lecture IndexedDB impossible'));});}
-let state={property:{},observations:[],questions:[],diagnostics:[],diagReviews:[]};
-function saveState(){return new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');tx.objectStore('state').put(state,'main');tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});}
+function cloneData(value){return JSON.parse(JSON.stringify(value));}
+function dossierSnapshot(source){return {property:source.property||{},observations:Array.isArray(source.observations)?source.observations:[],questions:Array.isArray(source.questions)?source.questions:[],diagnostics:Array.isArray(source.diagnostics)?source.diagnostics:[],diagReviews:Array.isArray(source.diagReviews)?source.diagReviews:[]};}
+function dossierTitle(snapshot,index=0){const p=snapshot.property||{};return p.address||p.client||('Dossier '+(index+1));}
+function normalizeState(raw){
+ const base=raw&&typeof raw==='object'?raw:{};
+ const normalized={...base,...dossierSnapshot(base)};
+ if(Array.isArray(base.properties)&&base.properties.length){
+  normalized.properties=base.properties.map((item,index)=>({id:item.id||crypto.randomUUID(),title:item.title||dossierTitle(dossierSnapshot(item),index),...dossierSnapshot(item)}));
+  let active=normalized.properties.find(item=>item.id===base.activePropertyId);
+  if(!active){active=normalized.properties[0];normalized.activePropertyId=active.id;}
+  Object.assign(normalized,dossierSnapshot(active));
+ }else{
+  const snapshot=dossierSnapshot(base);
+  const id=crypto.randomUUID();
+  normalized.properties=[{id,title:dossierTitle(snapshot,0),...cloneData(snapshot)}];
+  normalized.activePropertyId=id;
+ }
+ normalized.schemaVersion=2;
+ return normalized;
+}
+function getState(){return new Promise((resolve,reject)=>{const r=db.transaction('state').objectStore('state').get('main');r.onsuccess=()=>resolve(normalizeState(r.result));r.onerror=()=>reject(r.error||new Error('Lecture IndexedDB impossible'));});}
+let state={schemaVersion:2,properties:[],activePropertyId:null,property:{},observations:[],questions:[],diagnostics:[],diagReviews:[]};
+function saveState(){
+ if(!Array.isArray(state.properties)||!state.properties.length){const snapshot=dossierSnapshot(state);const id=state.activePropertyId||crypto.randomUUID();state.properties=[{id,title:dossierTitle(snapshot,0),...cloneData(snapshot)}];state.activePropertyId=id;}
+ const active=state.properties.find(item=>item.id===state.activePropertyId)||state.properties[0];
+ if(active){Object.assign(active,dossierSnapshot(state));active.title=dossierTitle(active,state.properties.indexOf(active));state.activePropertyId=active.id;}
+ state.schemaVersion=2;
+ return new Promise((resolve,reject)=>{const tx=db.transaction('state','readwrite');tx.objectStore('state').put(state,'main');tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+}
 function val(id){return $(id).value.trim();}
 function escapeHtml(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function showTab(name){document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('hidden',p.id!==name));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));if(name==='summary')renderSummary();if(name==='analysis'){renderAnalysis();renderDiagnostics();renderDiagReviews();buildAnalysisPrompt();}}
@@ -271,7 +297,7 @@ $('importButton').onclick=()=>$('importFile').click();
 $('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!data.property||!Array.isArray(data.observations)||!Array.isArray(data.questions))throw Error('Format de sauvegarde incompatible');data.diagnostics=Array.isArray(data.diagnostics)?data.diagnostics:[];data.diagReviews=Array.isArray(data.diagReviews)?data.diagReviews:[];if(!confirm('Importer cette sauvegarde va remplacer le dossier actuellement ouvert. Une sauvegarde de sécurité du dossier actuel sera téléchargée avant le remplacement. Continuer ?'))return;downloadBackup(state,'-avant-import');const previous=state;state=data;try{await saveState();}catch(error){state=previous;throw error;}loadPropertyForm();renderObservations();renderQuestions();renderSummary();alert('Sauvegarde importée. La sauvegarde précédente a été téléchargée.');}catch(error){alert('Import impossible : '+(error.message||'fichier invalide ou incompatible'));}finally{e.target.value='';}};
 $('printReport').onclick=()=>{renderSummary();window.print();};
 $('docs').onchange=()=>{docFiles=[...$('docs').files];$('docNames').textContent=docFiles.map(f=>f.name).join(' · ')||'Aucun document sélectionné.';};
-(async()=>{try{await openDB();state=await getState();state.diagnostics=state.diagnostics||[];state.diagReviews=state.diagReviews||[];loadPropertyForm();renderRooms();renderObservations();renderQuestions();if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){alert('Le stockage local n’est pas disponible dans ce navigateur.');}})();
+(async()=>{try{await openDB();state=await getState();state.diagnostics=state.diagnostics||[];state.diagReviews=state.diagReviews||[];await saveState();loadPropertyForm();renderRooms();renderObservations();renderQuestions();if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){alert('Le stockage local n’est pas disponible dans ce navigateur.');}})();
 </script>
 </body>
 </html>
