@@ -1,4 +1,4 @@
-const CACHE='athena-app-v4-cache';
+const CACHE='athena-app-v5-cache';
 const APP_CACHE_PREFIX='athena-app-';
 const APP_ASSETS=['./','./index.html','./manifest.webmanifest'];
 
