@@ -71,6 +71,7 @@
     <button class="tab" data-tab="capture">Pièces & photos</button>
     <button class="tab" data-tab="questions">Questions clients</button>
     <button class="tab" data-tab="analysis">Analyse ATHENA</button>
+    <button class="tab" data-tab="conclusion">Ma conclusion</button>
     <button class="tab" data-tab="summary">Dossier & export</button>
   </div>
 
@@ -166,6 +167,11 @@
         <div><label for="diagAuthor">Diagnostiqueur / organisme</label><input id="diagAuthor" placeholder="Si indiqué"></div>
         <div><label for="diagPages">Pages concernées</label><input id="diagPages" placeholder="Ex. 3 à 7"></div>
         <div class="full"><label for="diagResult">Résultat / classe / conclusion indiquée</label><input id="diagResult" placeholder="Reprendre exactement le résultat du document"></div>
+        <div><label for="diagEnergyClass">DPE — classe énergie</label><input id="diagEnergyClass" placeholder="Ex. G"></div>
+        <div><label for="diagClimateClass">DPE — classe climat (GES)</label><input id="diagClimateClass" placeholder="Ex. C"></div>
+        <div><label for="diagEnergyUse">Consommation (kWh/m²/an)</label><input id="diagEnergyUse" placeholder="Valeur du DPE"></div>
+        <div><label for="diagEmissions">Émissions (kg CO₂/m²/an)</label><input id="diagEmissions" placeholder="Valeur du DPE"></div>
+        <div class="full"><label for="diagAnnualCost">Coût annuel estimé de l’énergie</label><input id="diagAnnualCost" placeholder="Fourchette indiquée dans le DPE"></div>
         <div class="full"><label for="diagFindings">Constats et anomalies relevés dans le document</label><textarea id="diagFindings" placeholder="Reprendre les constats sans les interpréter…"></textarea></div>
         <div class="full"><label for="diagWorks">Travaux ou recommandations mentionnés</label><textarea id="diagWorks" placeholder="Ce que le rapport recommande explicitement…"></textarea></div>
         <div class="full"><label for="diagQuestions">Questions / points à vérifier</label><textarea id="diagQuestions" placeholder="Éléments manquants, réserves, zones non contrôlées…"></textarea></div>
@@ -181,6 +187,30 @@
 
  <div class="card"><h2>Préparer une analyse assistée</h2><p class="hint">Copie les consignes dans ChatGPT et joins manuellement les photos et diagnostics. Aucun envoi automatique n'est effectué.</p><div class="actions"><button class="btn" id="copyAnalysisPrompt">Copier les consignes</button></div><textarea id="analysisPrompt" readonly rows="9"></textarea></div>
 </section>
+
+  <section id="conclusion" class="panel hidden">
+    <div class="card">
+      <h2>Mon analyse et mes premières conclusions</h2>
+      <p class="hint">Consigne ici ton appréciation personnelle après la visite. Tes notes originales restent séparées de la relecture ATHENA.</p>
+      <label for="ownerImpression">Mon impression générale sur le bien</label><textarea id="ownerImpression" placeholder="Ce que tu as retenu de la visite…"></textarea>
+      <label for="ownerStrengths">Les points forts identifiés</label><textarea id="ownerStrengths" placeholder="Emplacement, terrain, volumes, potentiel…"></textarea>
+      <label for="ownerWeaknesses">Défauts et points de vigilance identifiés</label><textarea id="ownerWeaknesses" placeholder="Éléments à surveiller ou faire contrôler…"></textarea>
+      <label for="ownerWorks">Travaux à prévoir selon moi</label><textarea id="ownerWorks" placeholder="Travaux envisagés, urgences apparentes, éléments à confirmer…"></textarea>
+      <label for="ownerBudget">Budget travaux / coûts complémentaires</label><textarea id="ownerBudget" placeholder="Montants, fourchettes ou devis. Précise leur nature."></textarea>
+      <label for="ownerQuestions">Questions encore sans réponse</label><textarea id="ownerQuestions" placeholder="Questions à poser au vendeur, agent ou professionnel…"></textarea>
+      <label for="ownerDecision">Ma conclusion provisoire / ce qui pourrait changer mon avis</label><textarea id="ownerDecision" placeholder="Poursuivre, négocier, demander des vérifications, renoncer…"></textarea>
+      <div class="actions"><button class="btn teal" id="saveOwnerConclusion">Enregistrer mes conclusions</button><button class="btn" id="reviewOwnerConclusion">Faire relire l’ensemble par ATHENA</button></div>
+      <span class="status" id="conclusionSaveStatus">Notes non encore enregistrées</span>
+    </div>
+    <div class="card">
+      <h2>Relecture et corrélation ATHENA</h2>
+      <div class="notice">ATHENA confrontera tes notes avec les observations, les réponses aux questions, les diagnostics (notamment le DPE), les travaux et les éventuelles incohérences. Elle ne modifiera pas tes conclusions originales.</div>
+      <label for="athenaCorrelation">Analyse de corrélation ATHENA (interne)</label><textarea id="athenaCorrelation" placeholder="Colle ici la relecture : cohérences, contradictions, risques, oublis et vérifications recommandées…"></textarea>
+      <label for="athenaClientConclusion">Conclusion reformulée pour le client (après validation)</label><textarea id="athenaClientConclusion" placeholder="Version simple, équilibrée et compréhensible, validée avant insertion au rapport client…"></textarea>
+      <div class="actions"><button class="btn teal" id="saveAthenaCorrelation">Enregistrer la relecture ATHENA</button></div>
+      <p class="hint">La connexion à une IA n’est pas encore intégrée à l’application. Pour le moment, ATHENA prépare les éléments à transmettre ; tu colles ensuite le résultat ici pour le conserver.</p>
+    </div>
+  </section>
 
   <section id="summary" class="panel hidden">
     <div class="card">
@@ -247,10 +277,10 @@ function saveState(){
 }
 function val(id){return $(id).value.trim();}
 function escapeHtml(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function showTab(name){document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('hidden',p.id!==name));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));if(name==='summary')renderSummary();if(name==='analysis'){renderAnalysis();renderDiagnostics();renderDiagReviews();buildAnalysisPrompt();}}
+function showTab(name){document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('hidden',p.id!==name));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));if(name==='summary')renderSummary();if(name==='analysis'){renderAnalysis();renderDiagnostics();renderDiagReviews();buildAnalysisPrompt();}if(name==='conclusion')loadConclusionForm();}
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 function renderRooms(){ $('roomsList').innerHTML=roomNames.map(r=>`<button class="room ${r===currentRoom?'selected':''}" data-room="${escapeHtml(r)}">${escapeHtml(r)}</button>`).join('');document.querySelectorAll('[data-room]').forEach(b=>b.onclick=()=>{currentRoom=b.dataset.room;renderRooms();});}
-function loadPropertyForm(){const p=state.property||{};['address','type','area','rooms','year','price','visitDate','client','contact','generalNotes','clientPositive','clientVigilance','clientConclusion'].forEach(k=>{if(p[k]!==undefined)$(k).value=p[k];else if($(k))$(k).value='';});}
+function loadPropertyForm(){const p=state.property||{};['address','type','area','rooms','year','price','visitDate','client','contact','generalNotes','clientPositive','clientVigilance','clientConclusion','ownerImpression','ownerStrengths','ownerWeaknesses','ownerWorks','ownerBudget','ownerQuestions','ownerDecision','athenaCorrelation','athenaClientConclusion'].forEach(k=>{if(p[k]!==undefined)$(k).value=p[k];else if($(k))$(k).value='';});}
 function renderDossierManager(){
  const picker=$('dossierPicker');if(!picker)return;
  const list=Array.isArray(state.properties)?state.properties:[];
@@ -261,7 +291,7 @@ async function switchDossier(id){
  await saveState();
  const next=(state.properties||[]).find(item=>item.id===id);if(!next)return;
  state.activePropertyId=next.id;Object.assign(state,dossierSnapshot(next));
- await saveState();loadPropertyForm();renderDossierManager();renderObservations();renderQuestions();renderAnalysis();renderDiagnostics();renderDiagReviews();renderSummary();buildAnalysisPrompt();
+ await saveState();loadPropertyForm();loadConclusionForm();renderDossierManager();renderObservations();renderQuestions();renderAnalysis();renderDiagnostics();renderDiagReviews();renderSummary();buildAnalysisPrompt();
  $('saveStatus').textContent='Dossier chargé';
 }
 $('dossierPicker').onchange=async()=>{try{await switchDossier($('dossierPicker').value);}catch(e){alert('Impossible de changer de dossier : '+(e.message||'erreur de stockage'));renderDossierManager();}};
@@ -315,11 +345,15 @@ function buildAnalysisPrompt(){const p=state.property||{};$('analysisPrompt').va
 `Bien : ${p.address||'adresse non renseignée'} · ${p.type||'type non renseigné'} · ${p.area||'?'} m² · année ${p.year||'inconnue'}`,
 '','Observations :',...state.observations.map((o,i)=>`${i+1}. ${o.room} / ${o.category} / ${o.priority} : ${o.text}`),
 '','Questions clients et réponses originales :',...state.questions.map((q,i)=>`${i+1}. Q: ${q.question} | Réponse: ${q.answer||'non renseignée'}`),
-'','Fiches de diagnostics relevées :',
- ...((state.diagReviews||[]).map((d,i)=>`${i+1}. ${d.type} | date : ${d.date||'non indiquée'} | validité : ${d.validity||'non indiquée'} | résultat : ${d.result||'non renseigné'} | pages : ${d.pages||'non précisées'}\nConstats : ${d.findings||'non renseignés'}\nRecommandations du rapport : ${d.works||'non renseignées'}\nPoints à vérifier : ${d.questions||'non renseignés'}\nRapprochement visite : ${d.crosscheck||'non renseigné'}\nFichier : ${d.source||'non indiqué'}`)),
- '','Joindre séparément les photos et diagnostics originaux à analyser. Compare les fiches avec les rapports sources : ne suppose jamais qu’une saisie manuelle est exhaustive.'
+'','Notes et conclusion personnelles à confronter :',`Impression générale : ${p.ownerImpression||'non renseignée'}`,`Points forts : ${p.ownerStrengths||'non renseignés'}`,`Points de vigilance : ${p.ownerWeaknesses||'non renseignés'}`,`Travaux envisagés : ${p.ownerWorks||'non renseignés'}`,`Budget envisagé : ${p.ownerBudget||'non renseigné'}`,`Questions sans réponse : ${p.ownerQuestions||'aucune indiquée'}`,`Conclusion provisoire : ${p.ownerDecision||'non renseignée'}`,'','Fiches de diagnostics relevées :',
+ ...((state.diagReviews||[]).map((d,i)=>`${i+1}. ${d.type} | date : ${d.date||'non indiquée'} | validité : ${d.validity||'non indiquée'} | résultat : ${d.result||'non renseigné'} | pages : ${d.pages||'non précisées'} | classe énergie : ${d.energyClass||'non renseignée'} | classe climat : ${d.climateClass||'non renseignée'} | consommation : ${d.energyUse||'non renseignée'} kWh/m²/an | émissions : ${d.emissions||'non renseignées'} kg CO2/m²/an | coût annuel : ${d.annualCost||'non renseigné'}\nConstats : ${d.findings||'non renseignés'}\nRecommandations du rapport : ${d.works||'non renseignées'}\nPoints à vérifier : ${d.questions||'non renseignés'}\nRapprochement visite : ${d.crosscheck||'non renseigné'}\nFichier : ${d.source||'non indiqué'}`)),
+ '','Relecture demandée : confronte les conclusions personnelles aux observations pièce par pièce, aux réponses aux questions, aux fiches de diagnostics et en priorité au DPE (classe énergie/climat, consommation, émissions, coût annuel et recommandations). Repère convergences, contradictions, oublis, risques de sous-estimation des travaux et informations à obtenir. Distingue faits issus des documents, déclarations, observations et hypothèses. Ne modifie jamais les notes originales. Propose une conclusion interne argumentée puis une version client claire et mesurée. Indique les éléments impossibles à vérifier et les pages du DPE à relire. Ne produis pas de diagnostic réglementaire.','','Joindre séparément les photos et diagnostics originaux à analyser. Compare les fiches avec les rapports sources : ne suppose jamais qu’une saisie manuelle est exhaustive.'
 ].join('\\n');}
 $('copyAnalysisPrompt').onclick=()=>{buildAnalysisPrompt();$('analysisPrompt').select();document.execCommand('copy');alert('Consignes copiées. Ajoute les photos et documents séparément dans ChatGPT.');};
+function loadConclusionForm(){const p=state.property||{};['ownerImpression','ownerStrengths','ownerWeaknesses','ownerWorks','ownerBudget','ownerQuestions','ownerDecision','athenaCorrelation','athenaClientConclusion'].forEach(k=>$(k).value=p[k]||'');}
+$('saveOwnerConclusion').onclick=async()=>{['ownerImpression','ownerStrengths','ownerWeaknesses','ownerWorks','ownerBudget','ownerQuestions','ownerDecision'].forEach(k=>state.property[k]=val(k));try{await saveState();$('conclusionSaveStatus').textContent='Tes conclusions sont enregistrées dans ce dossier';}catch(e){alert('Enregistrement impossible. Exporte une sauvegarde et vérifie l’espace disponible.');}};
+$('saveAthenaCorrelation').onclick=async()=>{state.property.athenaCorrelation=val('athenaCorrelation');state.property.athenaClientConclusion=val('athenaClientConclusion');try{await saveState();$('conclusionSaveStatus').textContent='Relecture ATHENA enregistrée';}catch(e){alert('Enregistrement impossible.');}};
+$('reviewOwnerConclusion').onclick=async()=>{['ownerImpression','ownerStrengths','ownerWeaknesses','ownerWorks','ownerBudget','ownerQuestions','ownerDecision'].forEach(k=>state.property[k]=val(k));try{await saveState();buildAnalysisPrompt();showTab('analysis');$('analysisPrompt').scrollIntoView({behavior:'smooth',block:'center'});}catch(e){alert('Enregistrement impossible avant la préparation de l’analyse.');}};
 
 
 function renderDiagReviews(){
@@ -337,7 +371,7 @@ function renderDiagReviews(){
 }
 $('addDiagReview').onclick=async()=>{
  const type=val('diagType');
- const record={id:crypto.randomUUID(),type,date:val('diagDate'),validity:val('diagValidity'),author:val('diagAuthor'),pages:val('diagPages'),result:val('diagResult'),findings:val('diagFindings'),works:val('diagWorks'),questions:val('diagQuestions'),crosscheck:val('diagCrosscheck'),source:val('diagSource'),createdAt:new Date().toISOString()};
+ const record={id:crypto.randomUUID(),type,date:val('diagDate'),validity:val('diagValidity'),author:val('diagAuthor'),pages:val('diagPages'),result:val('diagResult'),energyClass:val('diagEnergyClass'),climateClass:val('diagClimateClass'),energyUse:val('diagEnergyUse'),emissions:val('diagEmissions'),annualCost:val('diagAnnualCost'),findings:val('diagFindings'),works:val('diagWorks'),questions:val('diagQuestions'),crosscheck:val('diagCrosscheck'),source:val('diagSource'),createdAt:new Date().toISOString()};
  if(!record.result&&!record.findings&&!record.works&&!record.questions){alert('Renseigne au moins le résultat, un constat ou un point à vérifier.');return;}
  state.diagReviews=state.diagReviews||[];state.diagReviews.push(record);
  try{await saveState();['diagDate','diagValidity','diagAuthor','diagPages','diagResult','diagFindings','diagWorks','diagQuestions','diagCrosscheck','diagSource'].forEach(k=>$(k).value='');renderDiagReviews();buildAnalysisPrompt();alert('Fiche de diagnostic enregistrée.');}
@@ -353,7 +387,7 @@ function reportValue(label,value){return value?'<p><b>'+escapeHtml(label)+' :</b
 function reportShell(title,p){return '<div class="report"><div class="brandline">AVANT D’ACHETER</div><div class="tagline">Mieux acheter, c’est mieux comprendre.</div><h1>'+escapeHtml(title)+'</h1><p class="muted">'+escapeHtml(p.address||'Adresse non renseignée')+' · '+escapeHtml(p.visitDate||'Date non renseignée')+'</p>';}
 function buildInternalReport(){
  const p=state.property||{}; let html=reportShell('Rapport technique interne',p);
- html+='<h2>Identification du bien</h2><div class="report-block">'+reportValue('Type',p.type)+reportValue('Surface',p.area?p.area+' m²':'')+reportValue('Nombre de pièces',p.rooms)+reportValue('Année',p.year)+reportValue('Prix demandé',p.price?p.price+' €':'')+reportValue('Client',p.client)+reportValue('Agent / vendeur',p.contact)+reportValue('Notes générales',p.generalNotes)+'</div>';
+ html+='<h2>Identification du bien</h2><div class="report-block">'+reportValue('Type',p.type)+reportValue('Surface',p.area?p.area+' m²':'')+reportValue('Nombre de pièces',p.rooms)+reportValue('Année',p.year)+reportValue('Prix demandé',p.price?p.price+' €':'')+reportValue('Client',p.client)+reportValue('Agent / vendeur',p.contact)+reportValue('Notes générales',p.generalNotes)+reportValue('Impression générale',p.ownerImpression)+reportValue('Points forts relevés',p.ownerStrengths)+reportValue('Points de vigilance',p.ownerWeaknesses)+reportValue('Travaux envisagés',p.ownerWorks)+reportValue('Budget envisagé',p.ownerBudget)+reportValue('Questions en attente',p.ownerQuestions)+reportValue('Conclusion provisoire',p.ownerDecision)+reportValue('Relecture ATHENA',p.athenaCorrelation)+'</div>';
  html+='<h2>Observations de visite</h2>';
  if(!(state.observations||[]).length)html+='<p>Aucune observation enregistrée.</p>';
  (state.observations||[]).forEach((o,i)=>{html+='<div class="report-block"><h3>'+escapeHtml((i+1)+'. '+(o.room||'Zone non précisée'))+'</h3>'+reportValue('Catégorie',o.category)+reportValue('Vigilance',o.priority)+reportValue('Observation originale',o.text)+reportValue('Faits / constat',o.analysis?.finding)+reportValue('Hypothèses',o.analysis?.hypothesis)+reportValue('Limites',o.analysis?.limits)+reportValue('Suite recommandée',o.analysis?.nextStep)+reportValue('Alerte ATHENA',o.analysis?.alert)+reportValue('Formulation client proposée',o.analysis?.clientWording)+(o.photos||[]).map(ph=>'<img class="report-photo" src="'+ph.data+'" alt="Photo de visite">').join('')+'</div>';});
@@ -362,7 +396,7 @@ function buildInternalReport(){
  (state.questions||[]).forEach((q,i)=>{html+='<div class="report-block"><h3>Échange '+(i+1)+'</h3>'+reportValue('Date',q.createdAt?new Date(q.createdAt).toLocaleString('fr-FR'):'')+reportValue('Moment',q.moment)+reportValue('Sujet',q.topic)+reportValue('Statut',q.status)+reportValue('Question exacte',q.question)+reportValue('Réponse originale',q.answer)+reportValue('Contrôle ATHENA',q.athenaReview)+reportValue('Reformulation proposée',q.suggestion)+'</div>';});
  html+='<h2>Diagnostics et documents</h2>';
  (state.diagnostics||[]).forEach(d=>{html+='<div class="report-block">'+reportValue('Document',d.name)+reportValue('Taille',d.size?Math.round(d.size/1024)+' Ko':'')+'</div>';});
- (state.diagReviews||[]).forEach((d,i)=>{html+='<div class="report-block"><h3>Fiche diagnostic '+(i+1)+' — '+escapeHtml(d.type)+'</h3>'+reportValue('Date',d.date)+reportValue('Validité',d.validity)+reportValue('Diagnostiqueur',d.author)+reportValue('Pages',d.pages)+reportValue('Résultat',d.result)+reportValue('Constats',d.findings)+reportValue('Recommandations du rapport',d.works)+reportValue('Points à vérifier',d.questions)+reportValue('Rapprochement visite',d.crosscheck)+reportValue('Fichier associé',d.source)+'</div>';});
+ (state.diagReviews||[]).forEach((d,i)=>{html+='<div class="report-block"><h3>Fiche diagnostic '+(i+1)+' — '+escapeHtml(d.type)+'</h3>'+reportValue('Date',d.date)+reportValue('Validité',d.validity)+reportValue('Diagnostiqueur',d.author)+reportValue('Pages',d.pages)+reportValue('Résultat',d.result)+reportValue('Classe énergie',d.energyClass)+reportValue('Classe climat',d.climateClass)+reportValue('Consommation kWh/m²/an',d.energyUse)+reportValue('Émissions kg CO₂/m²/an',d.emissions)+reportValue('Coût annuel énergie',d.annualCost)+reportValue('Constats',d.findings)+reportValue('Recommandations du rapport',d.works)+reportValue('Points à vérifier',d.questions)+reportValue('Rapprochement visite',d.crosscheck)+reportValue('Fichier associé',d.source)+'</div>';});
  html+='<p class="muted">Document de travail interne. Les observations et estimations éventuelles ne constituent pas un diagnostic réglementaire, une expertise ou un devis.</p></div>'; return html;
 }
 function buildClientReport(){
@@ -376,7 +410,7 @@ function buildClientReport(){
  html+=clientObs.length?clientObs.map(o=>'<div class="report-block"><h3>'+escapeHtml(o.room||'Observation')+'</h3><p>'+escapeHtml(o.analysis.clientWording)+'</p></div>').join(''):'<p>Aucune observation n’a encore été validée pour une présentation au client.</p>';
  const diag=(state.diagReviews||[]).filter(d=>d.result&&d.result.trim());
  if(diag.length){html+='<h2>Documents examinés</h2>'+diag.map(d=>'<div class="report-block"><b>'+escapeHtml(d.type)+'</b>'+reportValue('Résultat indiqué dans le document',d.result)+reportValue('Date du rapport',d.date)+'</div>').join('');}
- html+='<h2>Conclusion</h2><div class="report-block">'+(p.clientConclusion?'<p>'+escapeHtml(p.clientConclusion)+'</p>':'<p>La conclusion personnalisée reste à compléter. Il est recommandé de vérifier les points signalés et de relire les documents originaux avant toute décision.</p>')+'</div>';
+ html+='<h2>Conclusion</h2><div class="report-block">'+(p.athenaClientConclusion?'<p>'+escapeHtml(p.athenaClientConclusion)+'</p>':(p.clientConclusion?'<p>'+escapeHtml(p.clientConclusion)+'</p>':'<p>La conclusion personnalisée reste à compléter. Il est recommandé de vérifier les points signalés et de relire les documents originaux avant toute décision.</p>'))+'</div>';
  html+='<p class="muted">Compte rendu d’aide à la décision. Les informations sont établies à partir des éléments disponibles au moment de la visite et doivent être confirmées si nécessaire.</p></div>'; return html;
 }
 function printReport(kind){const area=$('printReportArea');area.innerHTML=kind==='client'?buildClientReport():buildInternalReport();document.title=kind==='client'?'ATHENA - Compte rendu client':'ATHENA - Rapport interne';window.print();}
@@ -384,7 +418,7 @@ $('printInternalReport').onclick=()=>printReport('internal');
 $('printClientReport').onclick=()=>printReport('client');
 window.addEventListener('afterprint',()=>{document.title='ATHENA — AVANT D’ACHETER';});
 $('docs').onchange=()=>{docFiles=[...$('docs').files];$('docNames').textContent=docFiles.map(f=>f.name).join(' · ')||'Aucun document sélectionné.';};
-(async()=>{try{await openDB();state=await getState();state.diagnostics=state.diagnostics||[];state.diagReviews=state.diagReviews||[];await saveState();loadPropertyForm();renderDossierManager();renderRooms();renderObservations();renderQuestions();if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){alert('Le stockage local n’est pas disponible dans ce navigateur.');}})();
+(async()=>{try{await openDB();state=await getState();state.diagnostics=state.diagnostics||[];state.diagReviews=state.diagReviews||[];await saveState();loadPropertyForm();renderDossierManager();renderRooms();renderObservations();renderQuestions();loadConclusionForm();if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){alert('Le stockage local n’est pas disponible dans ce navigateur.');}})();
 </script>
 </body>
 </html>
