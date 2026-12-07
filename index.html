@@ -61,6 +61,13 @@
 
   <section id="property" class="panel">
     <div class="card">
+      <h2>Mes dossiers immobiliers</h2>
+      <label for="dossierPicker">Dossier actif</label>
+      <select id="dossierPicker" aria-label="Choisir le dossier immobilier"></select>
+      <div class="actions"><button class="btn teal" id="newDossier">Créer un nouveau dossier</button></div>
+      <p class="hint">Chaque dossier conserve ses propres informations, observations, photos, questions et diagnostics sur cet appareil. La suppression de dossier n'est volontairement pas proposée à ce stade.</p>
+    </div>
+    <div class="card">
       <h2>Créer le dossier de visite</h2>
       <div class="grid">
         <div class="full"><label for="address">Adresse du bien</label><input id="address" placeholder="Adresse complète"></div>
@@ -191,7 +198,7 @@ const $=id=>document.getElementById(id);
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains('state'))d.createObjectStore('state');};req.onsuccess=()=>{db=req.result;resolve(db)};req.onerror=()=>reject(req.error);});}
 function cloneData(value){return JSON.parse(JSON.stringify(value));}
 function dossierSnapshot(source){return {property:source.property||{},observations:Array.isArray(source.observations)?source.observations:[],questions:Array.isArray(source.questions)?source.questions:[],diagnostics:Array.isArray(source.diagnostics)?source.diagnostics:[],diagReviews:Array.isArray(source.diagReviews)?source.diagReviews:[]};}
-function dossierTitle(snapshot,index=0){const p=snapshot.property||{};return p.address||p.client||('Dossier '+(index+1));}
+function dossierTitle(snapshot,index=0){const p=snapshot.property||{};return p.dossierName||p.address||p.client||('Dossier '+(index+1));}
 function normalizeState(raw){
  const base=raw&&typeof raw==='object'?raw:{};
  const normalized={...base,...dossierSnapshot(base)};
@@ -224,7 +231,33 @@ function showTab(name){document.querySelectorAll('.panel').forEach(p=>p.classLis
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 function renderRooms(){ $('roomsList').innerHTML=roomNames.map(r=>`<button class="room ${r===currentRoom?'selected':''}" data-room="${escapeHtml(r)}">${escapeHtml(r)}</button>`).join('');document.querySelectorAll('[data-room]').forEach(b=>b.onclick=()=>{currentRoom=b.dataset.room;renderRooms();});}
 function loadPropertyForm(){const p=state.property||{};['address','type','area','rooms','year','price','visitDate','client','contact','generalNotes'].forEach(k=>{if(p[k]!==undefined)$(k).value=p[k];});}
-$('saveProperty').onclick=async()=>{state.property={};['address','type','area','rooms','year','price','visitDate','client','contact','generalNotes'].forEach(k=>state.property[k]=val(k));await saveState();$('saveStatus').textContent='Dossier enregistré';};
+function renderDossierManager(){
+ const picker=$('dossierPicker');if(!picker)return;
+ const list=Array.isArray(state.properties)?state.properties:[];
+ picker.innerHTML=list.map((item,index)=>`<option value="${escapeHtml(item.id)}" ${item.id===state.activePropertyId?'selected':''}>${escapeHtml(item.title||dossierTitle(item,index))}</option>`).join('');
+}
+async function switchDossier(id){
+ if(!id||id===state.activePropertyId)return;
+ await saveState();
+ const next=(state.properties||[]).find(item=>item.id===id);if(!next)return;
+ state.activePropertyId=next.id;Object.assign(state,dossierSnapshot(next));
+ await saveState();loadPropertyForm();renderDossierManager();renderObservations();renderQuestions();renderAnalysis();renderDiagnostics();renderDiagReviews();renderSummary();buildAnalysisPrompt();
+ $('saveStatus').textContent='Dossier chargé';
+}
+$('dossierPicker').onchange=async()=>{try{await switchDossier($('dossierPicker').value);}catch(e){alert('Impossible de changer de dossier : '+(e.message||'erreur de stockage'));renderDossierManager();}};
+$('newDossier').onclick=async()=>{
+ const label=prompt('Nom ou repère du nouveau dossier (ex. Maison rue des Lilas) :');if(label===null)return;
+ try{
+  await saveState();
+  const snapshot={property:{dossierName:label.trim()},observations:[],questions:[],diagnostics:[],diagReviews:[]};
+  const item={id:crypto.randomUUID(),title:label.trim()||'Nouveau dossier',...snapshot};
+  state.properties.push(item);state.activePropertyId=item.id;Object.assign(state,dossierSnapshot(item));
+  await saveState();loadPropertyForm();renderDossierManager();renderObservations();renderQuestions();renderAnalysis();renderDiagnostics();renderDiagReviews();renderSummary();buildAnalysisPrompt();
+  $('saveStatus').textContent='Nouveau dossier créé';
+  showTab('property');
+ }catch(e){alert('Création impossible : '+(e.message||'erreur de stockage'));}
+};
+$('saveProperty').onclick=async()=>{state.property={dossierName:(state.property||{}).dossierName||''};['address','type','area','rooms','year','price','visitDate','client','contact','generalNotes'].forEach(k=>state.property[k]=val(k));await saveState();renderDossierManager();$('saveStatus').textContent='Dossier enregistré';};
 $('photos').onchange=()=>{photoFiles=[...$('photos').files];$('preview').innerHTML='';photoFiles.forEach(f=>{const u=URL.createObjectURL(f);const img=document.createElement('img');img.src=u;$('preview').appendChild(img);});};
 async function fileToData(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});}
 async function addObs(forceUnknown=false){const text=forceUnknown?'Je ne sais pas / À vérifier':val('observation');if(!text&&!photoFiles.length){alert('Ajoute une observation ou au moins une photo.');return;}const photos=[];for(const f of photoFiles)photos.push({name:f.name,type:f.type,data:await fileToData(f)});state.observations.push({id:crypto.randomUUID(),room:currentRoom,category:val('category'),priority:forceUnknown?'À vérifier':val('priority'),text,photos,analysis:{finding:'',hypothesis:'',limits:'',nextStep:'',clientWording:'',alert:'À vérifier'},createdAt:new Date().toISOString()});await saveState();$('observation').value='';$('photos').value='';photoFiles=[];$('preview').innerHTML='';renderObservations();renderAnalysis();}
@@ -297,7 +330,7 @@ $('importButton').onclick=()=>$('importFile').click();
 $('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!data.property||!Array.isArray(data.observations)||!Array.isArray(data.questions))throw Error('Format de sauvegarde incompatible');data.diagnostics=Array.isArray(data.diagnostics)?data.diagnostics:[];data.diagReviews=Array.isArray(data.diagReviews)?data.diagReviews:[];if(!confirm('Importer cette sauvegarde va remplacer le dossier actuellement ouvert. Une sauvegarde de sécurité du dossier actuel sera téléchargée avant le remplacement. Continuer ?'))return;downloadBackup(state,'-avant-import');const previous=state;state=data;try{await saveState();}catch(error){state=previous;throw error;}loadPropertyForm();renderObservations();renderQuestions();renderSummary();alert('Sauvegarde importée. La sauvegarde précédente a été téléchargée.');}catch(error){alert('Import impossible : '+(error.message||'fichier invalide ou incompatible'));}finally{e.target.value='';}};
 $('printReport').onclick=()=>{renderSummary();window.print();};
 $('docs').onchange=()=>{docFiles=[...$('docs').files];$('docNames').textContent=docFiles.map(f=>f.name).join(' · ')||'Aucun document sélectionné.';};
-(async()=>{try{await openDB();state=await getState();state.diagnostics=state.diagnostics||[];state.diagReviews=state.diagReviews||[];await saveState();loadPropertyForm();renderRooms();renderObservations();renderQuestions();if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){alert('Le stockage local n’est pas disponible dans ce navigateur.');}})();
+(async()=>{try{await openDB();state=await getState();state.diagnostics=state.diagnostics||[];state.diagReviews=state.diagReviews||[];await saveState();loadPropertyForm();renderDossierManager();renderRooms();renderObservations();renderQuestions();if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){alert('Le stockage local n’est pas disponible dans ce navigateur.');}})();
 </script>
 </body>
 </html>
