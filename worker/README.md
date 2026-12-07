@@ -82,3 +82,12 @@ La tarification Mistral publiée indique actuellement pour `mistral-small-latest
 - Aucun test de déploiement n'a été exécuté. Tester impérativement les appels non authentifiés, l'adresse non autorisée, la concurrence de réservations, le plafond atteint, l'indisponibilité D1, l'échec Mistral, l'usage absent et le règlement réussi.
 - Une réservation non régularisée reste bloquée dans le budget ; une procédure de réconciliation administrative sera nécessaire avant toute réutilisation de ce montant.
 - Aucun service Cloudflare n'a été créé ou déployé ; aucune clé API n'a été ajoutée ; aucun paiement n'a été engagé.
+
+
+## Application ATHENA servie sur la même origine
+
+Les fichiers actuels de l'application ont été copiés dans `public/` sur cette branche : `index.html`, `manifest.webmanifest` et `sw.js`. Wrangler configure ce répertoire comme ressources statiques du Worker avec le binding `ASSETS`. Les routes API non statiques (`/health`, `/budget`, `/analyze`) passent dans le Worker ; les ressources statiques sont servies par Cloudflare.
+
+Cette architecture vise une même origine pour l'interface et l'API, afin d'éviter les cookies Cloudflare Access tiers dans Safari. La protection Access au niveau Worker doit couvrir toutes les ressources et routes avant toute publication. La documentation Cloudflare précise que les ressources statiques peuvent être servies sans exécuter le code Worker ; l'authentification doit donc être imposée au niveau Cloudflare Access du Worker, pas seulement dans le code. Source : https://developers.cloudflare.com/workers/static-assets/binding/
+
+**Migration des données iPhone :** l'adresse Cloudflare aura une origine différente de GitHub Pages. Avant le changement d'adresse, l'utilisateur devra exporter le JSON ATHENA depuis l'application actuelle, puis importer ce fichier dans la nouvelle application privée. Ne jamais supposer que IndexedDB se transfère automatiquement entre deux domaines.
