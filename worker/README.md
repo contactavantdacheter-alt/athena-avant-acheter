@@ -28,3 +28,19 @@ Cette passerelle est implémentée dans le dépôt, mais elle n'est pas déploy�
 6. Tester une demande courte et vérifier les limites et coûts côté Mistral.
 
 **Important :** le mode gratuit Mistral API ne garantit pas des appels gratuits. La documentation Mistral indique que les requêtes API du mode gratuit peuvent renvoyer une erreur 402 tant que l'accès API n'est pas inclus dans une offre éligible ou que des crédits prépayés / paiements à l'usage ne sont pas activés. Ne pas activer de paiement sans validation explicite.
+
+
+## Décision de sécurité — 7 décembre 2026
+
+**Ne pas déployer le Worker dans son état actuel.** Le jeton statique `ATHENA_ACCESS_TOKEN` demandé par cette version serait stocké dans le navigateur ; il est donc extractible et réutilisable. CORS ne constitue pas une authentification.
+
+Architecture retenue pour la prochaine version :
+- Protéger le Worker avec **Cloudflare Access**, autoriser uniquement l'adresse e-mail du propriétaire et vérifier l'identité validée côté Worker via `ctx.access`.
+- Héberger à terme l'interface ATHENA et l'API sous le même Worker/origine afin d'éviter une dépendance aux cookies tiers Safari entre GitHub Pages et `workers.dev`. GitHub Pages reste l'environnement actuel tant que la migration n'a pas été testée.
+- Utiliser une base **Cloudflare D1** pour un registre mensuel persistant des réservations et consommations IA. Si D1 est indisponible, si le coût ne peut pas être estimé ou si le plafond est atteint, l'appel IA doit être refusé (comportement fermé).
+- Réserver le coût maximal estimé avant chaque appel, puis régulariser selon l'usage réel retourné par le fournisseur. Les réservations expirées doivent être traitées sans jamais libérer deux fois un même montant.
+- Ne pas considérer les limites gratuites de Cloudflare comme un plafond de dépense IA.
+
+Cloudflare documente la protection des Workers, y compris les URL `workers.dev`, par Access. D1 a des quotas gratuits, mais les requêtes sont bloquées si les limites quotidiennes gratuites sont dépassées. Cela doit conduire à un refus temporaire de l'analyse, jamais à une bascule payante automatique.
+
+La version actuelle avec `ATHENA_ACCESS_TOKEN` dans le navigateur est conservée uniquement comme prototype non déployable et doit être remplacée avant toute activation.
