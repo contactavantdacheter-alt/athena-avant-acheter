@@ -30,6 +30,15 @@ Cette passerelle est implémentée dans le dépôt, mais elle n'est pas déploy�
 **Important :** le mode gratuit Mistral API ne garantit pas des appels gratuits. La documentation Mistral indique que les requêtes API du mode gratuit peuvent renvoyer une erreur 402 tant que l'accès API n'est pas inclus dans une offre éligible ou que des crédits prépayés / paiements à l'usage ne sont pas activés. Ne pas activer de paiement sans validation explicite.
 
 
+
+## Mise à jour de l'application — 7 décembre 2026
+
+L'interface de la branche de développement ne demande désormais plus d'adresse de Worker ni de jeton statique dans le navigateur. Les champs et appels qui stockaient le jeton dans `localStorage` ont été retirés. Le flux d'analyse manuelle reste disponible : préparer les consignes à partir du dossier, les copier dans ChatGPT, joindre les photos/PDF manuellement, coller le résultat dans ATHENA et l'enregistrer dans le dossier. La conclusion client reste distincte.
+
+Le service worker utilise désormais le cache `athena-app-v5-cache` afin que la nouvelle interface remplace le cache précédent après mise à jour.
+
+Cette modification rend le parcours manuel plus sûr et utilisable sans API payante, mais ne constitue pas encore une connexion IA automatique. Le Worker existant contient encore l'ancien mécanisme de jeton et reste **non déployable** jusqu'à son remplacement complet par l'authentification Access et le contrôle de budget D1.
+
 ## Décision de sécurité — 7 décembre 2026
 
 **Ne pas déployer le Worker dans son état actuel.** Le jeton statique `ATHENA_ACCESS_TOKEN` demandé par cette version serait stocké dans le navigateur ; il est donc extractible et réutilisable. CORS ne constitue pas une authentification.
