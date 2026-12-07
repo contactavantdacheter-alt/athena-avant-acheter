@@ -2,6 +2,9 @@ name = "athena-ai-gateway"
 main = "index.js"
 compatibility_date = "2026-12-07"
 
-[vars]
-ALLOWED_ORIGIN = "https://contactavantdacheter-alt.github.io"
-MISTRAL_MODEL = "mistral-small-latest"
+# No deployment configuration is enabled yet.
+# Before deployment, create a D1 database, apply migrations/0001_ai_budget.sql,
+# then add a [[d1_databases]] binding named "DB" with its real database_id.
+# Protect this Worker with Cloudflare Access before publishing it.
+# Add ACCESS_ALLOWED_EMAIL, MISTRAL_API_KEY and the reviewed pricing variables
+# as server-side environment variables/secrets. Never put them in the PWA.
