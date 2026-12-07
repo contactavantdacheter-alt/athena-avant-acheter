@@ -44,6 +44,10 @@ PDF.js ne réalise pas l'OCR des pages scannées. Les images et PDF scannés doi
 
 L'extraction propose des valeurs (classe énergie, classe climat, consommation, émissions, coût annuel, dates, anomalies et recommandations). L'utilisateur compare chaque valeur à la page source et confirme avant intégration dans la fiche diagnostic. ATHENA ne doit jamais présenter l'extraction comme un diagnostic réglementaire.
 
+## État du code au 7 décembre 2026
+
+Le Worker et l'interface de configuration existent dans la branche de développement. Le Worker limite le corps JSON à 100 Ko, le prompt à 50 000 caractères et la sortie à 2 500 tokens par appel. Il n'est pas déployé. Aucun compte Cloudflare, secret, clé API ou paiement n'a été activé. Il n'existe pas encore de plafond mensuel garanti côté serveur : la connexion réelle doit rester désactivée jusqu'à la mise en place de ce contrôle.
+
 ## Confidentialité et sécurité
 
 - Aucun envoi de photos, de PDF ou de notes par défaut.
@@ -63,9 +67,10 @@ L'extraction propose des valeurs (classe énergie, classe climat, consommation, 
 - [x] Vérifier les limites et tarifs officiels des options envisagées.
 - [ ] Ajouter l'extraction locale PDF.js et le retour des pages sans texte.
 - [ ] Ajouter l'écran de prévisualisation et de validation des données extraites.
-- [ ] Développer le Worker minimal, sans clé ni service activé dans cette étape.
-- [ ] Ajouter le bouton d'analyse distante désactivé tant que la configuration n'est pas validée.
-- [ ] Tester sur iPhone, réseau absent, reprise réseau, erreurs API, limites et sauvegarde.
+- [x] Développer le Worker minimal, sans clé ni service activé dans cette étape.
+- [x] Ajouter l'écran de configuration et le bouton d'analyse distante ; l'appel reste impossible tant que l'URL et le jeton ne sont pas configurés.
+- [ ] Ajouter un contrôle mensuel de dépenses côté serveur, fiable et persistant (prérequis avant toute activation API payante).
+- [ ] Tester le Worker en environnement isolé, puis sur iPhone : réseau absent, reprise réseau, erreurs API, limites et sauvegarde.
 - [ ] Demander l'accord explicite avant tout compte fournisseur, clé API, crédit ou déploiement.
 
 ## Sources officielles consultées
