@@ -30,7 +30,6 @@ Cette passerelle est implémentée dans le dépôt, mais elle n'est pas déploy�
 **Important :** le mode gratuit Mistral API ne garantit pas des appels gratuits. La documentation Mistral indique que les requêtes API du mode gratuit peuvent renvoyer une erreur 402 tant que l'accès API n'est pas inclus dans une offre éligible ou que des crédits prépayés / paiements à l'usage ne sont pas activés. Ne pas activer de paiement sans validation explicite.
 
 
-
 ## Mise à jour de l'application — 7 décembre 2026
 
 L'interface de la branche de développement ne demande désormais plus d'adresse de Worker ni de jeton statique dans le navigateur. Les champs et appels qui stockaient le jeton dans `localStorage` ont été retirés. Le flux d'analyse manuelle reste disponible : préparer les consignes à partir du dossier, les copier dans ChatGPT, joindre les photos/PDF manuellement, coller le résultat dans ATHENA et l'enregistrer dans le dossier. La conclusion client reste distincte.
@@ -91,3 +90,8 @@ Les fichiers actuels de l'application ont été copiés dans `public/` sur cette
 Cette architecture vise une même origine pour l'interface et l'API, afin d'éviter les cookies Cloudflare Access tiers dans Safari. La protection Access au niveau Worker doit couvrir toutes les ressources et routes avant toute publication. La documentation Cloudflare précise que les ressources statiques peuvent être servies sans exécuter le code Worker ; l'authentification doit donc être imposée au niveau Cloudflare Access du Worker, pas seulement dans le code. Source : https://developers.cloudflare.com/workers/static-assets/binding/
 
 **Migration des données iPhone :** l'adresse Cloudflare aura une origine différente de GitHub Pages. Avant le changement d'adresse, l'utilisateur devra exporter le JSON ATHENA depuis l'application actuelle, puis importer ce fichier dans la nouvelle application privée. Ne jamais supposer que IndexedDB se transfère automatiquement entre deux domaines.
+
+
+## Note de maintenance — déclenchement du build Cloudflare
+
+Cette note documentaire est ajoutée pour produire un nouveau commit sur la branche `athena/fiabilisation-socle` et permettre à Cloudflare de détecter la mise à jour de la branche de production. Elle ne modifie aucun code applicatif, aucune configuration Wrangler, aucun secret et aucune donnée utilisateur.
