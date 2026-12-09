@@ -11,7 +11,7 @@ const SYSTEM_PROMPT = "Tu es ATHENA, assistant d'aide à l'analyse pré-achat im
 
 
 const ACCESS_ISSUER = "https://gentle-cherry-49ca.cloudflareaccess.com";
-const ACCESS_AUDIENCE = "AUD66865209825fed59f5185e8a67ca5e9f09ad31fa114cd3c430d1037444d6058e";
+const ACCESS_AUDIENCE = "66865209825fed59f5185e8a67ca5e9f09ad31fa114cd3c430d1037444d6058e";
 let accessJwksCache = { keys: null, expiresAt: 0 };
 
 function decodeBase64Url(value) {
