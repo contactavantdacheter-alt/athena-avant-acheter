@@ -114,8 +114,12 @@
       <select id="category"><option>Observation générale</option><option>Humidité / traces</option><option>Fissure / déformation</option><option>Toiture / couverture</option><option>Menuiseries</option><option>Électricité</option><option>Plomberie</option><option>Chauffage / équipement</option><option>Finition / entretien</option><option>Autre</option></select>
       <label for="priority">Niveau de vigilance</label>
       <select id="priority"><option>À surveiller</option><option>À prévoir</option><option>À vérifier</option><option>Prioritaire</option></select>
-      <label for="observation">Observation écrite</label>
+      <label for="observation">Observation écrite ou dictée</label>
       <textarea id="observation" placeholder="Décris ce que tu constates, sans conclure sur une cause non vérifiée…"></textarea>
+      <div class="actions">
+        <button class="btn light" type="button" id="voiceObservation">🎙️ Dicter une observation</button>
+        <span class="hint" id="voiceStatus" aria-live="polite">La dictée, si disponible, ajoute du texte sans effacer tes notes.</span>
+      </div>
       <label for="photos">Photos (plusieurs possibles)</label>
       <input id="photos" type="file" accept="image/*" capture="environment" multiple>
       <p class="hint">Sur mobile, le choix de l'appareil photo dépend du navigateur et du téléphone.</p>
@@ -322,6 +326,62 @@ $('saveProperty').onclick=async()=>{captureConclusionForm();state.property={...s
 $('photos').onchange=()=>{photoFiles=[...$('photos').files];$('preview').innerHTML='';photoFiles.forEach(f=>{const u=URL.createObjectURL(f);const img=document.createElement('img');img.src=u;$('preview').appendChild(img);});};
 async function fileToData(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});}
 async function addObs(forceUnknown=false){const text=forceUnknown?'Je ne sais pas / À vérifier':val('observation');if(!text&&!photoFiles.length){alert('Ajoute une observation ou au moins une photo.');return;}const photos=[];for(const f of photoFiles)photos.push({name:f.name,type:f.type,data:await fileToData(f)});state.observations.push({id:crypto.randomUUID(),room:currentRoom,category:val('category'),priority:forceUnknown?'À vérifier':val('priority'),text,photos,analysis:{finding:'',hypothesis:'',limits:'',nextStep:'',clientWording:'',alert:'À vérifier'},createdAt:new Date().toISOString()});await saveState();$('observation').value='';$('photos').value='';photoFiles=[];$('preview').innerHTML='';renderObservations();renderAnalysis();}
+
+// Dictée vocale : utilise la reconnaissance vocale du navigateur lorsqu'elle existe.
+// Aucun enregistrement audio n'est envoyé à un serveur ATHENA. Repli sur la dictée iOS du clavier.
+let observationRecognition=null, observationListening=false, observationFinalText='';
+function stopObservationDictation(){
+ if(observationRecognition && observationListening){try{observationRecognition.stop();}catch(e){}}
+}
+$('voiceObservation').onclick=()=>{
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SpeechRecognition){
+  $('voiceStatus').textContent="Dictée intégrée non disponible dans ce navigateur. Utilise le micro du clavier iPhone : touche le champ Observation, puis le micro du clavier. Le texte sera ajouté ici.";
+  $('observation').focus();
+  return;
+ }
+ if(observationListening){stopObservationDictation();return;}
+ try{
+  observationRecognition=new SpeechRecognition();
+  observationRecognition.lang='fr-FR';
+  observationRecognition.continuous=true;
+  observationRecognition.interimResults=true;
+  observationFinalText='';
+  observationRecognition.onstart=()=>{
+   observationListening=true;
+   $('voiceObservation').textContent='⏹️ Arrêter la dictée';
+   $('voiceStatus').textContent='Écoute en cours… parle naturellement. Appuie sur Arrêter lorsque tu as terminé.';
+  };
+  observationRecognition.onresult=(event)=>{
+   let interim='';
+   for(let i=event.resultIndex;i<event.results.length;i++){
+    const transcript=event.results[i][0].transcript;
+    if(event.results[i].isFinal) observationFinalText+=transcript.trim()+' ';
+    else interim+=transcript;
+   }
+   const existing=$('observation').value.trim();
+   const base=existing;
+   $('observation').value=(base?base+' ':'')+observationFinalText.trim()+(interim?' '+interim:'');
+   $('voiceStatus').textContent=interim?'Dictée en cours…':'Texte reconnu. Tu peux continuer ou arrêter.';
+  };
+  observationRecognition.onerror=(event)=>{
+   $('voiceStatus').textContent=event.error==='not-allowed'?'Accès au microphone refusé. Vérifie les autorisations du navigateur.':'La dictée a été interrompue ('+event.error+'). Tu peux utiliser le micro du clavier iPhone.';
+  };
+  observationRecognition.onend=()=>{
+   observationListening=false;
+   $('voiceObservation').textContent='🎙️ Dicter une observation';
+   const current=$('observation').value;
+   $('observation').value=current.replace(/\\s+$/,'').trim();
+   $('voiceStatus').textContent='Dictée terminée. Relis et corrige le texte avant « Ajouter à la visite ».';
+   observationRecognition=null;
+  };
+  observationRecognition.start();
+ }catch(error){
+  observationListening=false;
+  $('voiceObservation').textContent='🎙️ Dicter une observation';
+  $('voiceStatus').textContent='Impossible de démarrer la dictée ici. Utilise le micro du clavier iPhone.';
+ }
+};
 $('addObservation').onclick=()=>addObs(false);$('unknown').onclick=()=>addObs(true);
 function renderObservations(){const el=$('observations');if(!state.observations.length){el.innerHTML='<p class="empty">Aucune observation pour le moment.</p>';return;}el.innerHTML=state.observations.slice().reverse().map(o=>`<div class="entry"><small>${escapeHtml(o.room)} · ${escapeHtml(o.category)} · ${escapeHtml(o.priority)} · ${new Date(o.createdAt).toLocaleString('fr-FR')}</small><p>${escapeHtml(o.text)}</p>${o.photos?.length?`<div class="photo-grid">${o.photos.map(p=>`<img src="${p.data}" alt="Photo de ${escapeHtml(o.room)}">`).join('')}</div>`:''}</div>`).join('');}
 $('addQuestion').onclick=async()=>{if(!val('question')){alert('Saisis la question exacte du client.');return;}state.questions.push({id:crypto.randomUUID(),question:val('question'),answer:val('answer'),moment:val('moment'),status:val('qstatus'),topic:val('topic'),athenaReview:val('athenaReview'),suggestion:val('suggestion'),createdAt:new Date().toISOString()});await saveState();['question','answer','topic','athenaReview','suggestion'].forEach(k=>$(k).value='');renderQuestions();};
