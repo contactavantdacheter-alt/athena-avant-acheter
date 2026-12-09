@@ -9,6 +9,64 @@ const MAX_OUTPUT_TOKENS = 2_500;
 const MONTHLY_LIMIT_CENTS = 500;
 const SYSTEM_PROMPT = "Tu es ATHENA, assistant d'aide à l'analyse pré-achat immobilier. Sois prudent, factuel, distingue faits, déclarations, hypothèses et points à vérifier. Ne pose aucun diagnostic réglementaire ou structurel. N'invente aucune information. Rédige une synthèse interne détaillée puis une formulation client claire, mesurée et rassurante sans minimiser les risques.";
 
+
+const ACCESS_ISSUER = "https://gentle-cherry-49ca.cloudflareaccess.com";
+const ACCESS_AUDIENCE = "AUD66865209825fed59f5185e8a67ca5e9f09ad31fa114cd3c430d1037444d6058e";
+let accessJwksCache = { keys: null, expiresAt: 0 };
+
+function decodeBase64Url(value) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+
+async function getAccessJwks() {
+  if (accessJwksCache.keys && accessJwksCache.expiresAt > Date.now()) return accessJwksCache.keys;
+  const response = await fetch(ACCESS_ISSUER + "/cdn-cgi/access/certs", {
+    headers: { "Accept": "application/json" },
+    cf: { cacheTtl: 300, cacheEverything: true }
+  });
+  if (!response.ok) throw new Error("Clés publiques Cloudflare Access indisponibles.");
+  const data = await response.json();
+  if (!Array.isArray(data.keys) || !data.keys.length) throw new Error("Clés publiques Cloudflare Access invalides.");
+  accessJwksCache = { keys: data.keys, expiresAt: Date.now() + 5 * 60 * 1000 };
+  return data.keys;
+}
+
+async function verifyAccessIdentity(request) {
+  const token = request.headers.get("Cf-Access-Jwt-Assertion");
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+
+  let header, claims;
+  try {
+    header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0])));
+    claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1])));
+  } catch {
+    return null;
+  }
+  if (header.alg !== "RS256" || typeof header.kid !== "string") return null;
+  if (claims.iss !== ACCESS_ISSUER) return null;
+  const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (!audiences.includes(ACCESS_AUDIENCE)) return null;
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(claims.exp) || claims.exp <= now) return null;
+  if (Number.isFinite(claims.nbf) && claims.nbf > now) return null;
+  if (typeof claims.email !== "string" || !claims.email.trim()) return null;
+
+  const keys = await getAccessJwks();
+  const jwk = keys.find(key => key.kid === header.kid && key.kty === "RSA" && key.alg === "RS256");
+  if (!jwk) return null;
+  const publicKey = await crypto.subtle.importKey(
+    "jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]
+  );
+  const signedContent = new TextEncoder().encode(parts[0] + "." + parts[1]);
+  const signature = decodeBase64Url(parts[2]);
+  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, signature, signedContent);
+  return valid ? { email: claims.email } : null;
+}
+
 const json = (data, status = 200) => Response.json(data, {
   status,
   headers: { "Cache-Control": "no-store" }
@@ -75,11 +133,13 @@ async function budgetSnapshot(env, month) {
 
 export default {
   async fetch(request, env, ctx) {
-    // Access must be enabled on this Worker. No static bearer token fallback.
-    if (!ctx.access) return json({ error: "Connexion Cloudflare Access obligatoire." }, 401);
-    const identity = await ctx.access.getIdentity();
+    // Static Assets' internal router does not forward the Access context.
+    // Validate Cloudflare Access's signed JWT directly; never trust an email header alone.
+    let identity = null;
+    try { identity = await verifyAccessIdentity(request); } catch {}
+    if (!identity) return json({ error: "Connexion Cloudflare Access obligatoire ou jeton invalide." }, 401);
     const allowedEmail = (env.ACCESS_ALLOWED_EMAIL || "").trim().toLowerCase();
-    const userEmail = (identity?.email || "").trim().toLowerCase();
+    const userEmail = (identity.email || "").trim().toLowerCase();
     if (!allowedEmail || !userEmail || userEmail !== allowedEmail) {
       return json({ error: "Compte non autorisé." }, 403);
     }
