@@ -12,3 +12,5 @@ compatibility_date = "2026-12-07"
 [assets]
 directory = "../public"
 binding = "ASSETS"
+# Run API routes in the user Worker before the static-assets router so Access identity is available.
+run_worker_first = ["/health", "/budget", "/analyze"]
