@@ -329,7 +329,7 @@ async function addObs(forceUnknown=false){const text=forceUnknown?'Je ne sais pa
 
 // Dictée vocale : utilise la reconnaissance vocale du navigateur lorsqu'elle existe.
 // Aucun enregistrement audio n'est envoyé à un serveur ATHENA. Repli sur la dictée iOS du clavier.
-let observationRecognition=null, observationListening=false, observationFinalText='';
+let observationRecognition=null, observationListening=false, observationFinalText='', observationBaseText='';
 function stopObservationDictation(){
  if(observationRecognition && observationListening){try{observationRecognition.stop();}catch(e){}}
 }
@@ -347,6 +347,7 @@ $('voiceObservation').onclick=()=>{
   observationRecognition.continuous=true;
   observationRecognition.interimResults=true;
   observationFinalText='';
+  observationBaseText=$('observation').value.trim();
   observationRecognition.onstart=()=>{
    observationListening=true;
    $('voiceObservation').textContent='⏹️ Arrêter la dictée';
@@ -359,9 +360,7 @@ $('voiceObservation').onclick=()=>{
     if(event.results[i].isFinal) observationFinalText+=transcript.trim()+' ';
     else interim+=transcript;
    }
-   const existing=$('observation').value.trim();
-   const base=existing;
-   $('observation').value=(base?base+' ':'')+observationFinalText.trim()+(interim?' '+interim:'');
+   $('observation').value=(observationBaseText?observationBaseText+' ':'')+observationFinalText.trim()+(interim?' '+interim:'');
    $('voiceStatus').textContent=interim?'Dictée en cours…':'Texte reconnu. Tu peux continuer ou arrêter.';
   };
   observationRecognition.onerror=(event)=>{
