@@ -35,36 +35,36 @@ async function getAccessJwks() {
 
 async function verifyAccessIdentity(request) {
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
-  if (!token) return null;
+  if (!token) return { error: "missing_access_header" };
   const parts = token.split(".");
-  if (parts.length !== 3) return null;
+  if (parts.length !== 3) return { error: "malformed_token" };
 
   let header, claims;
   try {
     header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0])));
     claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1])));
   } catch {
-    return null;
+    return { error: "invalid_token_encoding" };
   }
-  if (header.alg !== "RS256" || typeof header.kid !== "string") return null;
-  if (claims.iss !== ACCESS_ISSUER) return null;
+  if (header.alg !== "RS256" || typeof header.kid !== "string") return { error: "unexpected_signing_algorithm" };
+  if (claims.iss !== ACCESS_ISSUER) return { error: "issuer_mismatch" };
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (!audiences.includes(ACCESS_AUDIENCE)) return null;
+  if (!audiences.includes(ACCESS_AUDIENCE)) return { error: "audience_mismatch" };
   const now = Math.floor(Date.now() / 1000);
-  if (!Number.isFinite(claims.exp) || claims.exp <= now) return null;
-  if (Number.isFinite(claims.nbf) && claims.nbf > now) return null;
-  if (typeof claims.email !== "string" || !claims.email.trim()) return null;
+  if (!Number.isFinite(claims.exp) || claims.exp <= now) return { error: "token_expired_or_missing_exp" };
+  if (Number.isFinite(claims.nbf) && claims.nbf > now) return { error: "token_not_yet_valid" };
+  if (typeof claims.email !== "string" || !claims.email.trim()) return { error: "email_claim_missing" };
 
   const keys = await getAccessJwks();
   const jwk = keys.find(key => key.kid === header.kid && key.kty === "RSA" && key.alg === "RS256");
-  if (!jwk) return null;
+  if (!jwk) return { error: "signing_key_not_found" };
   const publicKey = await crypto.subtle.importKey(
     "jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]
   );
   const signedContent = new TextEncoder().encode(parts[0] + "." + parts[1]);
   const signature = decodeBase64Url(parts[2]);
   const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, signature, signedContent);
-  return valid ? { email: claims.email } : null;
+  return valid ? { email: claims.email } : { error: "signature_invalid" };
 }
 
 const json = (data, status = 200) => Response.json(data, {
@@ -136,8 +136,12 @@ export default {
     // Static Assets' internal router does not forward the Access context.
     // Validate Cloudflare Access's signed JWT directly; never trust an email header alone.
     let identity = null;
-    try { identity = await verifyAccessIdentity(request); } catch {}
-    if (!identity) return json({ error: "Connexion Cloudflare Access obligatoire ou jeton invalide." }, 401);
+    try { identity = await verifyAccessIdentity(request); }
+    catch { return json({ error: "Échec de vérification Access.", diagnostic: "jwks_or_crypto_error" }, 401); }
+    if (!identity || identity.error) return json({
+      error: "Connexion Cloudflare Access obligatoire ou jeton invalide.",
+      diagnostic: identity?.error || "unknown_auth_error"
+    }, 401);
     const allowedEmail = (env.ACCESS_ALLOWED_EMAIL || "").trim().toLowerCase();
     const userEmail = (identity.email || "").trim().toLowerCase();
     if (!allowedEmail || !userEmail || userEmail !== allowedEmail) {
