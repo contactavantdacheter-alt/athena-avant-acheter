@@ -49,7 +49,7 @@ async function verifyAccessIdentity(request) {
   if (header.alg !== "RS256" || typeof header.kid !== "string") return { error: "unexpected_signing_algorithm" };
   if (claims.iss !== ACCESS_ISSUER) return { error: "issuer_mismatch" };
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (!audiences.includes(ACCESS_AUDIENCE)) return { error: "audience_mismatch" };
+  if (!audiences.includes(ACCESS_AUDIENCE)) return { error: "audience_mismatch", received_audiences: audiences.filter(value => typeof value === "string"), expected_audience: ACCESS_AUDIENCE };
   const now = Math.floor(Date.now() / 1000);
   if (!Number.isFinite(claims.exp) || claims.exp <= now) return { error: "token_expired_or_missing_exp" };
   if (Number.isFinite(claims.nbf) && claims.nbf > now) return { error: "token_not_yet_valid" };
@@ -140,7 +140,8 @@ export default {
     catch { return json({ error: "Échec de vérification Access.", diagnostic: "jwks_or_crypto_error" }, 401); }
     if (!identity || identity.error) return json({
       error: "Connexion Cloudflare Access obligatoire ou jeton invalide.",
-      diagnostic: identity?.error || "unknown_auth_error"
+      diagnostic: identity?.error || "unknown_auth_error",
+      ...(identity?.received_audiences ? { received_audiences: identity.received_audiences, expected_audience: identity.expected_audience } : {})
     }, 401);
     const allowedEmail = (env.ACCESS_ALLOWED_EMAIL || "").trim().toLowerCase();
     const userEmail = (identity.email || "").trim().toLowerCase();
