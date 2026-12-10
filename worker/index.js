@@ -121,7 +121,15 @@ async function settleBudget(env, reservationId, reservedCents, actualCents) {
   const result = await env.DB.prepare(
     "UPDATE athena_ai_reservations SET actual_cents = ?, status = 'settled', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'reserved' AND reserved_cents = ?"
   ).bind(actualCents, reservationId, reservedCents).run();
-  return result?.meta?.changes === 1;
+  if (result?.meta?.changes === 1) return true;
+
+  // Idempotence: a previous successful settlement must not be reported as a failure.
+  const existing = await env.DB.prepare(
+    "SELECT status, actual_cents, reserved_cents FROM athena_ai_reservations WHERE id = ?"
+  ).bind(reservationId).first();
+  return existing?.status === "settled" &&
+    existing?.reserved_cents === reservedCents &&
+    existing?.actual_cents === actualCents;
 }
 
 async function budgetSnapshot(env, month) {
@@ -294,9 +302,29 @@ export default {
         return json({ error: "Coût réel supérieur à la réservation. Analyse non restituée et réservation conservée pour contrôle." }, 502);
       }
       let settled = false;
-      try { settled = await settleBudget(env, reservationId, reserveCents, actualCents); } catch {}
+      let settlementError = null;
+      try {
+        settled = await settleBudget(env, reservationId, reserveCents, actualCents);
+      } catch (error) {
+        settlementError = error;
+      }
       if (!settled) {
-        return json({ error: "Résultat reçu mais compteur non régularisé. Réservation conservée ; contacte le support avant une nouvelle analyse." }, 503);
+        // Keep the reservation locked, but return the already-paid-for result so
+        // the app can display and save it. Never trigger an automatic retry.
+        console.error("ATHENA_BUDGET_SETTLEMENT_FAILED", {
+          reservationId,
+          reservedCents: reserveCents,
+          actualCents,
+          errorName: settlementError?.name || "SettlementNotConfirmed"
+        });
+        return json({
+          error: "Analyse reçue, mais régularisation du compteur en attente. Le résultat est disponible et la réservation reste bloquée pour contrôle. Ne relance pas l’analyse.",
+          analysis,
+          model: result.model || "mistral-small-latest",
+          usage,
+          costCents: actualCents,
+          billingStatus: "settlement_pending"
+        }, 503);
       }
       let snapshot = null;
       try { snapshot = await budgetSnapshot(env, month); } catch {}
