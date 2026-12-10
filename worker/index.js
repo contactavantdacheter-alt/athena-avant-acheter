@@ -163,7 +163,18 @@ export default {
         requiredPositiveNumber(env.MISTRAL_OUTPUT_USD_PER_MILLION) &&
         requiredPositiveNumber(env.USD_TO_EUR_MAX)
       );
-      return json({ status: "ok", access: "authenticated", ai: aiConfigured ? "ready-to-test" : "disabled-until-configured" });
+      return json({
+        status: "ok",
+        access: "authenticated",
+        ai: aiConfigured ? "ready-to-test" : "disabled-until-configured",
+        checks: {
+          database: Boolean(env.DB),
+          mistralKey: Boolean(env.MISTRAL_API_KEY),
+          inputRate: Boolean(requiredPositiveNumber(env.MISTRAL_INPUT_USD_PER_MILLION)),
+          outputRate: Boolean(requiredPositiveNumber(env.MISTRAL_OUTPUT_USD_PER_MILLION)),
+          exchangeRate: Boolean(requiredPositiveNumber(env.USD_TO_EUR_MAX))
+        }
+      });
     }
     if (url.pathname === "/budget" && request.method === "GET") {
       if (!env.DB) return json({ error: "Registre de budget D1 non configuré." }, 503);
