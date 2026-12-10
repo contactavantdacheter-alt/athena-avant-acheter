@@ -14,3 +14,7 @@ directory = "../public"
 binding = "ASSETS"
 # Run API routes in the user Worker before the static-assets router so Access identity is available.
 run_worker_first = ["/health", "/budget", "/analyze"]
+[vars]
+MISTRAL_INPUT_USD_PER_MILLION = "0.15"
+MISTRAL_OUTPUT_USD_PER_MILLION = "0.60"
+USD_TO_EUR_MAX = "1.20"
