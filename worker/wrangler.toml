@@ -23,3 +23,15 @@ ACCESS_ALLOWED_EMAIL = "mgrallien@free.fr"
 binding = "DB"
 database_name = "athena-budget"
 database_id = "220d99cd-3890-4025-98ef-b4e9ddad4a23"
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = false
