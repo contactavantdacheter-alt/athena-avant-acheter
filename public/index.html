@@ -191,8 +191,8 @@
 
  <div class="card">
   <h2>Analyse ATHENA assistée</h2>
-  <div class="notice">La connexion automatique à l'IA reste désactivée pendant la sécurisation du service et du plafond mensuel. Cette méthode fonctionne dès maintenant, sans clé API ni dépense supplémentaire : prépare les consignes, fais analyser le dossier dans ChatGPT, puis colle le résultat ici.</div>
-  <div class="actions"><button class="btn teal" id="copyAnalysisPrompt">Préparer et copier les consignes d'analyse</button></div>
+  <div class="notice">Analyse IA connectée à la passerelle sécurisée ATHENA. Pour cette première version, seules les données textuelles du dossier sont envoyées à Mistral : les photos et PDF ne sont pas transmis. Vérifie les informations avant l'envoi. Le coût est contrôlé par le plafond ATHENA de 5 € par mois.</div>
+  <div class="actions"><button class="btn teal" id="runAthenaAI">Lancer l'analyse IA</button><button class="btn" id="copyAnalysisPrompt">Préparer et copier les consignes d'analyse</button></div>
   <label for="analysisPrompt">Consignes préparées à partir du dossier sélectionné</label>
   <textarea id="analysisPrompt" readonly rows="9"></textarea>
   <p class="hint">Dans ChatGPT, joins séparément les photos et les diagnostics PDF originaux. Demande une analyse croisée des observations, des réponses aux questions, de tes conclusions et du DPE. Vérifie le résultat avant de l'enregistrer.</p>
@@ -422,7 +422,26 @@ function buildAnalysisPrompt(){const p=state.property||{};$('analysisPrompt').va
  ...((state.diagReviews||[]).map((d,i)=>`${i+1}. ${d.type} | date : ${d.date||'non indiquée'} | validité : ${d.validity||'non indiquée'} | résultat : ${d.result||'non renseigné'} | pages : ${d.pages||'non précisées'} | classe énergie : ${d.energyClass||'non renseignée'} | classe climat : ${d.climateClass||'non renseignée'} | consommation : ${d.energyUse||'non renseignée'} kWh/m²/an | émissions : ${d.emissions||'non renseignées'} kg CO2/m²/an | coût annuel : ${d.annualCost||'non renseigné'}\nConstats : ${d.findings||'non renseignés'}\nRecommandations du rapport : ${d.works||'non renseignées'}\nPoints à vérifier : ${d.questions||'non renseignés'}\nRapprochement visite : ${d.crosscheck||'non renseigné'}\nFichier : ${d.source||'non indiqué'}`)),
  '','Relecture demandée : confronte les conclusions personnelles aux observations pièce par pièce, aux réponses aux questions, aux fiches de diagnostics et en priorité au DPE (classe énergie/climat, consommation, émissions, coût annuel et recommandations). Repère convergences, contradictions, oublis, risques de sous-estimation des travaux et informations à obtenir. Distingue faits issus des documents, déclarations, observations et hypothèses. Ne modifie jamais les notes originales. Propose une conclusion interne argumentée puis une version client claire et mesurée. Indique les éléments impossibles à vérifier et les pages du DPE à relire. Ne produis pas de diagnostic réglementaire.','','Joindre séparément les photos et diagnostics originaux à analyser. Compare les fiches avec les rapports sources : ne suppose jamais qu’une saisie manuelle est exhaustive.'
 ].join('\\n');}
-$('copyAnalysisPrompt').onclick=()=>{buildAnalysisPrompt();$('analysisPrompt').select();document.execCommand('copy');alert('Consignes copiées. Ajoute les photos et documents séparément dans ChatGPT.');};
+$('runAthenaAI').onclick=async()=>{
+  buildAnalysisPrompt();
+  const prompt=$('analysisPrompt').value.trim();
+  if(!prompt){$('aiStatus').textContent='Aucun contenu à analyser.';return;}
+  if(!confirm("Envoyer à Mistral les informations textuelles de ce dossier (adresse, notes, réponses et données de diagnostics saisies) pour analyse ? Les photos et PDF ne seront pas envoyés."))return;
+  const button=$('runAthenaAI');
+  button.disabled=true;button.textContent='Analyse en cours…';
+  $('aiStatus').textContent='Envoi sécurisé à ATHENA…';
+  try{
+   const response=await fetch('/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok){$('aiStatus').textContent=data.error||'Échec de l’analyse ('+response.status+').';return;}
+   if(typeof data.analysis!=='string'||!data.analysis.trim()){$('aiStatus').textContent='Réponse IA vide ou invalide. Rien n’a été enregistré.';return;}
+   $('aiResult').value=data.analysis;
+   $('aiStatus').textContent='Analyse reçue · '+(data.model||'Mistral')+' · coût estimé '+((data.costCents||0)/100).toFixed(2).replace('.',',')+' € · résultat non encore enregistré.';
+   $('aiResult').scrollIntoView({behavior:'smooth',block:'center'});
+  }catch(error){$('aiStatus').textContent='Connexion impossible à la passerelle ATHENA. Vérifie ta connexion puis réessaie.';}
+  finally{button.disabled=false;button.textContent="Lancer l'analyse IA";}
+ };
+ $('copyAnalysisPrompt').onclick=()=>{buildAnalysisPrompt();$('analysisPrompt').select();document.execCommand('copy');alert('Consignes copiées. Ajoute les photos et documents séparément dans ChatGPT.');};
 $('saveAiResult').onclick=async()=>{
  const result=$('aiResult').value.trim();
  if(!result){$('aiStatus').textContent='Colle d’abord le résultat de ton analyse.';return;}
