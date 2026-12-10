@@ -152,7 +152,7 @@
 
 
 <section id="analysis" class="panel hidden">
- <div class="card"><h2>Analyse technique structurée</h2><div class="notice">Distingue les faits observables des hypothèses. Ce module organise ton analyse, mais ne réalise pas encore d'analyse automatique par IA ni de diagnostic réglementaire.</div></div>
+ <div class="card"><h2>Analyse technique structurée</h2><div class="notice">Distingue les faits observables des hypothèses. L’analyse IA des données textuelles du dossier est intégrée. Les photos et PDF ne sont pas transmis automatiquement. ATHENA ne réalise pas de diagnostic réglementaire.</div></div>
  <div class="card"><h2>Revue des observations</h2><div id="analysisItems"><p class="empty">Ajoute d'abord des observations dans « Pièces & photos ».</p></div></div>
  <div class="card"><h2>Diagnostics et documents</h2><label for="diagnosticsFiles">Importer des diagnostics PDF ou images</label><input id="diagnosticsFiles" type="file" accept=".pdf,.jpg,.jpeg,.png" multiple><div class="actions"><button class="btn teal" id="saveDiagnostics">Archiver les documents</button></div><p class="hint">Les fichiers sont conservés localement dans ce navigateur. Les PDF sont archivés, mais pas encore lus automatiquement. Exporte régulièrement une sauvegarde.</p><div id="diagnosticsList"><p class="empty">Aucun document archivé.</p></div></div>
 
@@ -197,7 +197,7 @@
   <textarea id="analysisPrompt" readonly rows="9"></textarea>
   <p class="hint">Dans ChatGPT, joins séparément les photos et les diagnostics PDF originaux. Demande une analyse croisée des observations, des réponses aux questions, de tes conclusions et du DPE. Vérifie le résultat avant de l'enregistrer.</p>
   <label for="aiResult">Coller ici le résultat de l'analyse</label>
-  <textarea id="aiResult" rows="12" placeholder="Colle ici la réponse obtenue dans ChatGPT. ATHENA conservera cette relecture dans le dossier."></textarea>
+  <textarea id="aiResult" rows="12" placeholder="Le résultat de l’analyse ATHENA apparaîtra ici et sera enregistré automatiquement dans le dossier."></textarea>
   <p class="hint" id="aiStatus" aria-live="polite">Aucun résultat IA enregistré dans ce dossier.</p>
   <div class="actions"><button class="btn" id="saveAiResult">Enregistrer la relecture dans « Ma conclusion »</button></div>
 </div>
@@ -223,7 +223,7 @@
       <label for="athenaCorrelation">Analyse de corrélation ATHENA (interne)</label><textarea id="athenaCorrelation" placeholder="Colle ici la relecture : cohérences, contradictions, risques, oublis et vérifications recommandées…"></textarea>
       <label for="athenaClientConclusion">Conclusion reformulée pour le client (après validation)</label><textarea id="athenaClientConclusion" placeholder="Version simple, équilibrée et compréhensible, validée avant insertion au rapport client…"></textarea>
       <div class="actions"><button class="btn teal" id="saveAthenaCorrelation">Enregistrer la relecture ATHENA</button></div>
-      <p class="hint">La connexion à une IA n’est pas encore intégrée à l’application. Pour le moment, ATHENA prépare les éléments à transmettre ; tu colles ensuite le résultat ici pour le conserver.</p>
+      <p class="hint">L’analyse IA est connectée à Mistral. Le résultat reçu est enregistré automatiquement dans ce dossier. En cas d’alerte de régularisation, ne relance pas l’analyse avant vérification du compteur.</p>
     </div>
   </section>
 
@@ -244,12 +244,12 @@
       <h2>Diagnostics et documents</h2>
       <label for="docs">Ajouter des diagnostics PDF ou autres documents</label>
       <input id="docs" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" multiple>
-      <p class="hint">Prototype V1 : les documents sélectionnés sont gardés en mémoire pendant la session. Leur archivage durable et leur analyse seront ajoutés dans une prochaine étape.</p>
+      <p class="hint">Ces fichiers ajoutés ici restent sélectionnés pendant la session. Pour l’archivage durable, utilise l’import des diagnostics dans l’onglet Analyse technique.</p>
       <div id="docNames" class="empty">Aucun document sélectionné.</div>
     </div>
     <div class="card">
       <h2>Limites importantes</h2>
-      <p class="hint">Cette version est un carnet de visite et un prototype de collecte. Elle ne réalise pas encore d'analyse automatique par IA, de transcription vocale, de synchronisation multi-appareils ni de diagnostic réglementaire. Les observations visuelles ne constituent pas une expertise technique.</p>
+      <p class="hint">L’analyse IA de texte est disponible via Mistral. Limites actuelles : les photos et PDF ne sont pas envoyés automatiquement à l’IA, les PDF ne sont pas lus automatiquement et il n’y a pas encore de synchronisation multi-appareils ni de diagnostic réglementaire. Les observations visuelles ne constituent pas une expertise technique.</p>
     </div>
   </section>
 </main>
@@ -433,11 +433,25 @@ $('runAthenaAI').onclick=async()=>{
   try{
    const response=await fetch('/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});
    const data=await response.json().catch(()=>({}));
-   if(!response.ok){$('aiStatus').textContent=data.error||'Échec de l’analyse ('+response.status+').';return;}
-   if(typeof data.analysis!=='string'||!data.analysis.trim()){$('aiStatus').textContent='Réponse IA vide ou invalide. Rien n’a été enregistré.';return;}
-   $('aiResult').value=data.analysis;
-   $('aiStatus').textContent='Analyse reçue · '+(data.model||'Mistral')+' · coût estimé '+((data.costCents||0)/100).toFixed(2).replace('.',',')+' € · résultat non encore enregistré.';
-   $('aiResult').scrollIntoView({behavior:'smooth',block:'center'});
+   // A non-2xx response may still contain a valid paid-for analysis when
+   // budget settlement needs review. Preserve and save that result first.
+   if(typeof data.analysis==='string'&&data.analysis.trim()){
+    $('aiResult').value=data.analysis;
+    state.property=state.property||{};
+    state.property.athenaCorrelation=data.analysis;
+    let saved=false;
+    try{await saveState();saved=true;}catch(error){}
+    const cost=((data.costCents||0)/100).toFixed(2).replace('.',',');
+    if(data.billingStatus==='settlement_pending'||!response.ok){
+     $('aiStatus').textContent=(saved?'Résultat reçu et enregistré automatiquement. ':'Résultat reçu, mais enregistrement local à vérifier. ')+(data.error||'Régularisation du compteur en attente.')+' Ne relance pas l’analyse avant vérification.';
+    }else{
+     $('aiStatus').textContent='Analyse reçue et enregistrée automatiquement · '+(data.model||'Mistral')+' · coût estimé '+cost+' €.';
+    }
+    $('aiResult').scrollIntoView({behavior:'smooth',block:'center'});
+    return;
+   }
+   if(!response.ok){$('aiStatus').textContent=(data.error||'Échec de l’analyse ('+response.status+').')+' Aucune relance automatique n’a été effectuée.';return;}
+   $('aiStatus').textContent='Réponse IA vide ou invalide. Aucun résultat n’a été enregistré.';
   }catch(error){$('aiStatus').textContent='Connexion impossible à la passerelle ATHENA. Vérifie ta connexion puis réessaie.';}
   finally{button.disabled=false;button.textContent="Lancer l'analyse IA";}
  };
