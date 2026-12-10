@@ -19,3 +19,7 @@ MISTRAL_INPUT_USD_PER_MILLION = "0.15"
 MISTRAL_OUTPUT_USD_PER_MILLION = "0.60"
 USD_TO_EUR_MAX = "1.20"
 ACCESS_ALLOWED_EMAIL = "mgrallien@free.fr"
+[[d1_databases]]
+binding = "DB"
+database_name = "athena-budget"
+database_id = "220d99cd-3890-4025-98ef-b4e9ddad4a23"
