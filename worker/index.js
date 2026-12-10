@@ -146,7 +146,13 @@ export default {
     const allowedEmail = (env.ACCESS_ALLOWED_EMAIL || "").trim().toLowerCase();
     const userEmail = (identity.email || "").trim().toLowerCase();
     if (!allowedEmail || !userEmail || userEmail !== allowedEmail) {
-      return json({ error: "Compte non autorisé." }, 403);
+      return json({
+        error: "Compte non autorisé.",
+        diagnostic: !allowedEmail ? "allowed_email_not_configured" : !userEmail ? "email_claim_missing" : "email_mismatch",
+        email_configured: Boolean(allowedEmail),
+        email_received: Boolean(userEmail),
+        email_matches: Boolean(allowedEmail && userEmail && userEmail === allowedEmail)
+      }, 403);
     }
 
     const url = new URL(request.url);
