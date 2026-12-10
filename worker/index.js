@@ -157,7 +157,13 @@ export default {
 
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ status: "ok", access: "authenticated", ai: "disabled-until-configured" });
+      const aiConfigured = Boolean(
+        env.DB && env.MISTRAL_API_KEY &&
+        requiredPositiveNumber(env.MISTRAL_INPUT_USD_PER_MILLION) &&
+        requiredPositiveNumber(env.MISTRAL_OUTPUT_USD_PER_MILLION) &&
+        requiredPositiveNumber(env.USD_TO_EUR_MAX)
+      );
+      return json({ status: "ok", access: "authenticated", ai: aiConfigured ? "ready-to-test" : "disabled-until-configured" });
     }
     if (url.pathname === "/budget" && request.method === "GET") {
       if (!env.DB) return json({ error: "Registre de budget D1 non configuré." }, 503);
@@ -254,8 +260,15 @@ export default {
       });
       const result = await upstream.json().catch(() => ({}));
       if (!upstream.ok) {
-        // Keep the reservation: provider-side billing state may be uncertain.
-        return json({ error: "Le fournisseur IA a refusé la demande. La réservation est conservée par sécurité.", providerStatus: upstream.status }, upstream.status === 429 ? 429 : 502);
+        // A provider 4xx is an explicit rejection; release the reservation at zero cost.
+        // Keep the reservation for 5xx because the provider-side outcome may be uncertain.
+        if (upstream.status >= 400 && upstream.status < 500) {
+          try { await settleBudget(env, reservationId, reserveCents, 0); } catch {}
+        }
+        const message = upstream.status === 402
+          ? "Mistral demande des crédits API prépayés (HTTP 402). Aucun résultat IA n'a été généré."
+          : "Mistral a refusé la demande. Vérifie les crédits, les autorisations et les paramètres.";
+        return json({ error: message, providerStatus: upstream.status }, upstream.status);
       }
       const analysis = result?.choices?.[0]?.message?.content;
       const usage = result?.usage;
