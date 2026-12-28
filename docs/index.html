@@ -53,6 +53,31 @@ body{background:#f0f0ee;color:#25272b}
 .footer a:hover{color:#f09a61}
 @media(max-width:800px){.nav{padding-left:20px;padding-right:20px}.hero:after{right:-280px;opacity:.5}}
 
+
+/* Lisibilité et respiration de l'en-tête */
+.top{min-height:40px;padding:10px 0;background:#111214;color:#f5f5f3;font-size:13px;font-weight:600;letter-spacing:.015em}
+.top .wrap{align-items:center;gap:8px 24px}
+.nav{width:100%;max-width:none;min-height:88px;height:auto;padding:14px clamp(20px,4vw,64px);display:flex;align-items:center;justify-content:space-between;gap:28px;background:#fff}
+.brand{display:block;flex:0 0 auto;font-size:19px;line-height:1.25;letter-spacing:.055em;color:#17191c;white-space:nowrap}
+.brand small{font-size:10px;line-height:1.5;letter-spacing:.12em;color:#bd5528;margin-top:4px}
+.links{display:flex;align-items:center;justify-content:flex-end;gap:clamp(12px,1.55vw,24px);flex-wrap:wrap;font-size:13px;line-height:1.35;font-weight:700;color:#202226}
+.links a:not(.btn){padding:9px 0;white-space:nowrap}
+.links a:not(.btn):hover{color:#bd5528}
+.links .btn{padding:12px 16px;white-space:nowrap;font-size:13px}
+@media(max-width:1050px) and (min-width:801px){
+ .nav{align-items:flex-start;flex-direction:column;gap:8px;padding:16px 28px}
+ .links{width:100%;justify-content:flex-start;gap:10px 22px}
+}
+@media(max-width:800px){
+ .top{font-size:12px;text-align:center;padding:9px 0}
+ .top .wrap{display:flex;flex-direction:column;gap:2px}
+ .nav{width:100%;min-height:0;padding:16px 20px;gap:12px}
+ .brand{font-size:18px}
+ .brand small{font-size:9px;white-space:normal}
+ .links{display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:18px;width:100%;font-size:13px;overflow-x:auto;scrollbar-width:thin}
+ .links a:not(.btn){padding:8px 0}
+}
+
 </style>
 </head>
 <body>
