@@ -78,6 +78,87 @@ body{background:#f0f0ee;color:#25272b}
  .links a:not(.btn){padding:8px 0}
 }
 
+
+/* Expérience mobile iPhone : navigation, lecture et actions tactiles */
+@media (max-width: 800px) {
+  html { scroll-padding-top: 12px; }
+  body { font-size: 15px; line-height: 1.58; }
+  .wrap { width: min(100% - 32px, 560px); }
+  .top { min-height: 0; padding: 8px 0; }
+  .top .wrap { width: calc(100% - 28px); }
+  .nav {
+    position: relative; z-index: 10;
+    width: 100%; padding: 14px 16px 8px;
+    gap: 10px; align-items: stretch;
+    border-bottom: 1px solid #e7e5e1;
+  }
+  .brand { font-size: 17px; }
+  .brand small { font-size: 9px; letter-spacing: .10em; }
+  .links {
+    width: calc(100vw - 32px); margin: 0 -0px;
+    gap: 8px; padding: 3px 0 10px;
+    overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .links::-webkit-scrollbar { display: none; }
+  .links a:not(.btn) {
+    flex: 0 0 auto; min-height: 40px;
+    display: inline-flex; align-items: center;
+    padding: 8px 12px; border: 1px solid #e6e2dd;
+    border-radius: 999px; background: #f7f5f2;
+    scroll-snap-align: start;
+  }
+  .hero { padding: 58px 0 54px; background-position: 58% center; }
+  .hero h1 { font-size: clamp(34px, 9vw, 44px); line-height: 1.06; letter-spacing: -.035em; margin: 14px 0; }
+  .hero p { font-size: 16px; line-height: 1.55; }
+  .eyebrow { font-size: 10px; letter-spacing: .13em; }
+  .actions { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 22px; }
+  .actions .btn { width: 100%; min-height: 48px; }
+  .trust { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 24px; font-size: 12px; }
+  .section { padding: 46px 0; }
+  .section h2 { font-size: clamp(26px, 7.2vw, 34px); line-height: 1.13; letter-spacing: -.025em; }
+  .lead { font-size: 16px; line-height: 1.55; }
+  .grid, .pricegrid { gap: 12px; margin-top: 22px; }
+  .card, .price { padding: 21px; border-radius: 12px; }
+  .card h3 { margin-top: 12px; font-size: 18px; }
+  .athena { padding: 22px; gap: 22px; border-radius: 16px; }
+  .mock { padding: 17px; }
+  .steps { gap: 18px 14px; }
+  .step { padding-top: 12px; }
+  .region { padding: 19px; align-items: flex-start; }
+  .case { padding: 20px; border-radius: 16px; }
+  .case h3 { font-size: 23px; }
+  .case-stats { gap: 8px; }
+  .case-stat { padding: 13px 11px; }
+  .case-stat strong { font-size: 21px; }
+  .case-table { display: block; overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch; }
+  .case-cols { gap: 12px; }
+  .price ul { min-height: 0; }
+  .price .btn, .form .btn { width: 100%; min-height: 48px; }
+  .faq { gap: 10px; }
+  .faq article { padding: 17px; }
+  .contact { gap: 22px; }
+  .form { padding: 19px; }
+  .form input, .form select, .form textarea { min-height: 46px; font-size: 16px; }
+  .form textarea { min-height: 110px; }
+  .mobile-cta {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    left: 12px; right: 12px; width: auto;
+    min-height: 50px; border-radius: 12px;
+    display: flex; align-items: center;
+  }
+  .footer { padding: 30px 0 calc(82px + env(safe-area-inset-bottom)); }
+  .footer .wrap { gap: 15px; }
+  section[id] { scroll-margin-top: 14px; }
+}
+@media (max-width: 390px) {
+  .wrap { width: calc(100% - 28px); }
+  .hero h1 { font-size: 33px; }
+  .case-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .case-stat strong { font-size: 19px; }
+}
+
 </style>
 </head>
 <body>
