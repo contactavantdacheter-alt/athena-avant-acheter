@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <title>ATHENA — AVANT D’ACHETER</title>
   <style>
-    :root{--navy:#142B49;--teal:#13A58B;--amber:#F2A323;--bg:#F3F5F7;--ink:#172538;--muted:#667487;--line:#dce2e8;--white:#fff}
+    :root{--navy:#17191C;--teal:#E47732;--amber:#A94436;--bg:#F0F0EE;--ink:#25272B;--muted:#6D7076;--line:#E4E2DE;--white:#fff}
     *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
     header{background:var(--navy);color:white;padding:22px 18px 18px;position:sticky;top:0;z-index:5}
     .brand{font-weight:800;letter-spacing:.13em;font-size:13px}.brand span{color:var(--amber)}
@@ -30,7 +30,7 @@
     .status{font-size:12px;padding:6px 9px;border-radius:99px;background:#e6f5f1;color:#08735f;display:inline-block}
     .room-list{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
     .room{border:1px solid var(--line);background:white;border-radius:9px;padding:8px 10px;font-size:13px}
-    .room.selected{background:#e6f5f1;border-color:var(--teal);color:#08735f;font-weight:700}
+    .room.selected{background:#e6f5f1;border-color:var(--teal);color:#b64e2c;font-weight:700}
     .photo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:10px}
     .photo-grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:9px;border:1px solid var(--line)}
     .entry{border:1px solid var(--line);border-radius:12px;padding:12px;margin:9px 0}
@@ -42,7 +42,7 @@
     footer span{font-size:12px;color:var(--muted)}
     /* Identité visuelle AVANT D'ACHETER : bleu nuit, vert canard et ambre */
     body{background:#f4f7f9}
-    header{background:linear-gradient(118deg,#10243d 0%,var(--navy) 72%,#1b3c5b 100%);border-bottom:4px solid var(--teal);box-shadow:0 5px 18px #10243d20;padding-top:calc(18px + env(safe-area-inset-top))}
+    header{background:linear-gradient(118deg,#111214 0%,var(--navy) 72%,#303236 100%);border-bottom:4px solid var(--teal);box-shadow:0 5px 18px #10243d20;padding-top:calc(18px + env(safe-area-inset-top))}
     .brand{font-size:12px;letter-spacing:.16em}
     header h1{font-size:26px;letter-spacing:.045em}
     header p{font-size:13px;color:#dce7ef}
@@ -50,22 +50,22 @@
     .tabs{position:sticky;top:0;z-index:4;background:#f4f7f9;padding:7px 0 13px;scrollbar-width:none}
     .tabs::-webkit-scrollbar{display:none}
     .tab{min-height:42px;border-color:#d6e0e7;box-shadow:0 2px 6px #142b4908;transition:background .15s,border-color .15s}
-    .tab.active{background:var(--teal);border-color:var(--teal);color:white;box-shadow:0 4px 12px #13a58b30}
+    .tab.active{background:var(--teal);border-color:var(--teal);color:white;box-shadow:0 4px 12px #e4773230}
     .card{border-color:#e2e9ee;border-radius:17px;box-shadow:0 5px 18px #142b490c}
     h2{display:flex;align-items:center;gap:9px}
     h2:before{content:"";display:inline-block;width:4px;height:20px;border-radius:4px;background:var(--teal);flex:none}
     label{color:var(--navy)}
     input,select,textarea{border-color:#cbd7e0;border-radius:11px;min-height:44px}
     textarea{min-height:96px}
-    input:focus,select:focus,textarea:focus{outline:3px solid #13a58b25;border-color:var(--teal)}
+    input:focus,select:focus,textarea:focus{outline:3px solid #e4773225;border-color:var(--teal)}
     .btn{min-height:44px;border-radius:11px;background:var(--navy);box-shadow:0 2px 5px #142b4914;transition:transform .12s,filter .12s}
     .btn.teal{background:var(--teal)}
     .btn.light{background:#e8eef3;color:var(--navy)}
     .btn.warn{background:#fff2d9;color:#754800}
     .btn:disabled{opacity:.65;cursor:wait}
     .btn:active,.tab:active{transform:translateY(1px)}
-    .status{background:#e4f5f0;color:#08735f;font-weight:700}
-    .room.selected{background:#e4f5f0;border-color:var(--teal);color:#08735f}
+    .status{background:#f8e6dc;color:#b64e2c;font-weight:700}
+    .room.selected{background:#f8e6dc;border-color:var(--teal);color:#b64e2c}
     .notice{border-left-color:var(--amber);background:#fff8e9}
     footer{background:#fff;border-top:2px solid var(--teal);box-shadow:0 -5px 18px #142b490c}
     footer span{font-size:11px;letter-spacing:.015em}
