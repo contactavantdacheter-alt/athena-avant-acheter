@@ -40,6 +40,47 @@
     .hidden{display:none!important}
     footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:center;z-index:4}
     footer span{font-size:12px;color:var(--muted)}
+    /* Identité visuelle AVANT D'ACHETER : bleu nuit, vert canard et ambre */
+    body{background:#f4f7f9}
+    header{background:linear-gradient(118deg,#10243d 0%,var(--navy) 72%,#1b3c5b 100%);border-bottom:4px solid var(--teal);box-shadow:0 5px 18px #10243d20;padding-top:calc(18px + env(safe-area-inset-top))}
+    .brand{font-size:12px;letter-spacing:.16em}
+    header h1{font-size:26px;letter-spacing:.045em}
+    header p{font-size:13px;color:#dce7ef}
+    main{max-width:900px;padding:18px 16px 112px}
+    .tabs{position:sticky;top:0;z-index:4;background:#f4f7f9;padding:7px 0 13px;scrollbar-width:none}
+    .tabs::-webkit-scrollbar{display:none}
+    .tab{min-height:42px;border-color:#d6e0e7;box-shadow:0 2px 6px #142b4908;transition:background .15s,border-color .15s}
+    .tab.active{background:var(--teal);border-color:var(--teal);color:white;box-shadow:0 4px 12px #13a58b30}
+    .card{border-color:#e2e9ee;border-radius:17px;box-shadow:0 5px 18px #142b490c}
+    h2{display:flex;align-items:center;gap:9px}
+    h2:before{content:"";display:inline-block;width:4px;height:20px;border-radius:4px;background:var(--teal);flex:none}
+    label{color:var(--navy)}
+    input,select,textarea{border-color:#cbd7e0;border-radius:11px;min-height:44px}
+    textarea{min-height:96px}
+    input:focus,select:focus,textarea:focus{outline:3px solid #13a58b25;border-color:var(--teal)}
+    .btn{min-height:44px;border-radius:11px;background:var(--navy);box-shadow:0 2px 5px #142b4914;transition:transform .12s,filter .12s}
+    .btn.teal{background:var(--teal)}
+    .btn.light{background:#e8eef3;color:var(--navy)}
+    .btn.warn{background:#fff2d9;color:#754800}
+    .btn:disabled{opacity:.65;cursor:wait}
+    .btn:active,.tab:active{transform:translateY(1px)}
+    .status{background:#e4f5f0;color:#08735f;font-weight:700}
+    .room.selected{background:#e4f5f0;border-color:var(--teal);color:#08735f}
+    .notice{border-left-color:var(--amber);background:#fff8e9}
+    footer{background:#fff;border-top:2px solid var(--teal);box-shadow:0 -5px 18px #142b490c}
+    footer span{font-size:11px;letter-spacing:.015em}
+    @media(max-width:600px){
+      header{padding-left:16px;padding-right:16px}
+      header h1{font-size:23px}
+      main{padding:13px 12px 118px}
+      .tabs{margin:0 -12px;padding:7px 12px 12px;gap:7px}
+      .tab{padding:10px 12px;font-size:13px}
+      .card{padding:15px;margin-bottom:12px;border-radius:15px}
+      .actions{gap:9px}
+      .actions .btn{flex:1 1 auto}
+      .photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+      footer{padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+    }
     @media(max-width:480px){.grid{grid-template-columns:1fr}.grid .full{grid-column:auto}.card{padding:14px}}
     @media print{
       header,main,footer{display:none!important}
@@ -195,7 +236,7 @@
   <div class="actions"><button class="btn teal" id="runAthenaAI">Lancer l'analyse IA</button><button class="btn" id="copyAnalysisPrompt">Préparer et copier les consignes d'analyse</button></div>
   <label for="analysisPrompt">Consignes préparées à partir du dossier sélectionné</label>
   <textarea id="analysisPrompt" readonly rows="9"></textarea>
-  <p class="hint">Dans ChatGPT, joins séparément les photos et les diagnostics PDF originaux. Demande une analyse croisée des observations, des réponses aux questions, de tes conclusions et du DPE. Vérifie le résultat avant de l'enregistrer.</p>
+  <p class="hint">Pour une analyse complémentaire des visuels et des PDF, joins-les séparément dans ChatGPT : ils ne sont pas transmis à Mistral depuis ATHENA. Vérifie toujours le résultat avant de le retenir.</p>
   <label for="aiResult">Coller ici le résultat de l'analyse</label>
   <textarea id="aiResult" rows="12" placeholder="Le résultat de l’analyse ATHENA apparaîtra ici et sera enregistré automatiquement dans le dossier."></textarea>
   <p class="hint" id="aiStatus" aria-live="polite">Aucun résultat IA enregistré dans ce dossier.</p>
@@ -254,7 +295,7 @@
   </section>
 </main>
 <section id="printReportArea" class="hidden" aria-live="polite"></section>
-<footer><span>ATHENA · Prototype V1 · Données stockées localement sur cet appareil</span></footer>
+<footer><span>ATHENA · AVANT D’ACHETER · Données enregistrées sur cet appareil</span></footer>
 <script>
 const DB_NAME='athena-avantdacheter', DB_VERSION=1;
 let db, currentRoom='Entrée', photoFiles=[], docFiles=[];
